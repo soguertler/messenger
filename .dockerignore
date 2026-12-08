@@ -7,3 +7,4 @@ packages/bindings/target
 packages/bindings/pkg
 packages/app/public/room-call
 packages/app/src/routeTree.gen.ts
+packages/widgets

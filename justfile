@@ -25,7 +25,6 @@ dev-poryzwatch *args:
 
 build: generate
     pnpm -F @messenger/app build
-    pnpm -F @messenger/poryzwatch build
 
 typecheck: build
     pnpm -F @messenger/app typecheck
@@ -50,6 +49,7 @@ fmt-rust:
     cargo fmt --manifest-path packages/bindings/Cargo.toml
 
 test: typecheck
+    pnpm -F @messenger/poryzwatch build
     pnpm -F @messenger/poryzwatch test
 
 shadcn *args:

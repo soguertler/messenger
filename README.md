@@ -15,7 +15,7 @@ docker run --rm -p 8080:80 messenger
 
 Open http://localhost:8080. For deployment on a non-localhost origin, serve Messenger behind HTTPS so browser storage and call media work. The GitHub Actions workflow publishes `ghcr.io/<owner>/<repository>:latest` and a commit-specific `sha-<commit>` tag on pushes to `main`.
 
-The container serves bundled widgets under `/widgets/<name>/`. To add PoryZwatch to a room, route a separate HTTPS origin, such as `widgets.example.com`, to the container's `/widgets/` paths and register `https://widgets.example.com/widgets/poryzwatch/` in room settings.
+Host PoryZwatch on a separate HTTPS origin and register its URL in room settings. See the [standalone widget build instructions](packages/widgets/poryzwatch/README.md#build-and-install).
 
 ## Matrix client
 
