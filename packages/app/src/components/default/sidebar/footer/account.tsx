@@ -99,10 +99,9 @@ export function AccountBar({ call }: AccountBarProps) {
             title={micLabel}
             aria-label={micLabel}
             aria-pressed={muted}
-            className={muted ? "text-destructive" : ""}
             onClick={call.toggleMute}
           >
-            {muted ? <MicOff /> : <Mic />}
+            {muted ? <MicOff className="text-destructive" /> : <Mic />}
           </Button>
           <Button
             type="button"

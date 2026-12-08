@@ -124,7 +124,7 @@ export function CallStatus({
               disabled={!connected}
               onClick={toggleMute}
             >
-              {connected && state.muted ? <MicOff /> : <Mic />}
+              {connected && state.muted ? <MicOff className="text-destructive" /> : <Mic />}
             </Button>
             <Button
               variant="ghost"

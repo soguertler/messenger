@@ -73,7 +73,7 @@ export function ParticipantTile({
         {tile.speaking && <span className="sr-only">Speaking:</span>}
         {tile.microphoneMuted && (
           <>
-            <MicOff aria-hidden size={14} className="shrink-0 text-destructive" />
+            <MicOff aria-hidden size={14} className="shrink-0 text-muted-foreground" />
             <span className="sr-only">Microphone muted</span>
           </>
         )}
