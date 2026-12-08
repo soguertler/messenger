@@ -10,9 +10,14 @@ RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --d
 
 COPY .cargo .cargo
 COPY packages/bindings/Cargo.toml packages/bindings/Cargo.lock packages/bindings/
-COPY packages/bindings/src packages/bindings/src
 COPY packages/bindings/vendor packages/bindings/vendor
-RUN cd packages/bindings && wasm-pack build --target web --out-dir pkg --release
+# Cache dependencies independently of bindings source changes. Remove the placeholder artifact before copying the real crate.
+RUN mkdir -p packages/bindings/src && touch packages/bindings/src/lib.rs \
+    && cd packages/bindings \
+    && cargo build --target wasm32-unknown-unknown --release --locked \
+    && cargo clean --target wasm32-unknown-unknown --release -p messenger-bindings --offline
+COPY packages/bindings/src packages/bindings/src
+RUN cd packages/bindings && wasm-pack build --target web --out-dir pkg --release . --locked --offline
 
 COPY . .
 RUN pnpm install --frozen-lockfile \

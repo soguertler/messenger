@@ -29,6 +29,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and publish
+        timeout-minutes: 25
         uses: docker/build-push-action@v7
         with:
           context: .
