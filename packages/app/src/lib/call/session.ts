@@ -21,6 +21,7 @@ export interface CallSessionControls {
   setSoundVolume: (userId: string, value: number) => void;
   setMemberMuted: (userId: string, muted: boolean) => void;
   setOutput: (volume: number) => void;
+  setMicrophoneMuted: (muted: boolean) => Promise<void>;
   setNoiseSuppression: (enabled: boolean) => void;
   setEnabled: (source: VideoSource, enabled: boolean) => Promise<void>;
 }
@@ -35,7 +36,7 @@ interface CallSessionOptions {
   audioContext: AudioContext | undefined;
   noiseSuppression: boolean;
   members: (members: string[]) => void;
-  ready: (track: MediaStreamTrack, encrypted: boolean, controls: CallSessionControls) => void;
+  ready: (encrypted: boolean, controls: CallSessionControls) => void;
   fail: (error: unknown) => void;
 }
 export async function runCall({
@@ -225,8 +226,16 @@ export async function runCall({
     );
     signal.throwIfAborted();
     const local = transport.ownRoom.localParticipant;
-    ready(track, encrypted, {
+    ready(encrypted, {
       setNoiseSuppression,
+      async setMicrophoneMuted(muted) {
+        signal.throwIfAborted();
+        const publication = transport.ownRoom?.localParticipant.getTrackPublication(
+          livekit.Track.Source.Microphone,
+        );
+        if (!publication?.track) throw new Error("Microphone publication unavailable.");
+        await (muted ? publication.mute() : publication.unmute());
+      },
       async playSound(sound) {
         signal.throwIfAborted();
         const bytes = soundPacket(sound);

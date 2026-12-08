@@ -7,6 +7,7 @@ export interface CallTile {
   local: boolean;
   screen: boolean;
   speaking: boolean;
+  microphoneMuted?: boolean;
   video?: Track | undefined;
 }
 
@@ -27,6 +28,7 @@ export function observeCallParticipants(
         const local = participant === room.localParticipant;
         const userId = resolveUserId(id, local);
         const name = local ? "You" : participant.name || id;
+        const microphone = participant.getTrackPublication(Track.Source.Microphone);
         for (const source of [Track.Source.Camera, Track.Source.ScreenShare]) {
           const publication = participant.getTrackPublication(source);
           const video =
@@ -37,10 +39,13 @@ export function observeCallParticipants(
           if (screen && !video) continue;
           const key = source + ":" + id;
           const existing = tiles.get(key);
-          const speaking = !screen && participant.isSpeaking;
+          const microphoneMuted =
+            !screen && (microphone?.isMuted ?? existing?.microphoneMuted ?? false);
+          const speaking = !screen && !microphoneMuted && participant.isSpeaking;
           tiles.set(key, {
             ...(existing && !video ? existing : { id: key, name, userId, local, screen, video }),
-            speaking: speaking || !!existing?.speaking,
+            microphoneMuted,
+            speaking: !microphoneMuted && (speaking || !!existing?.speaking),
           });
         }
       }
@@ -58,6 +63,7 @@ export function observeCallParticipants(
       .on(RoomEvent.ParticipantConnected, afterEvent)
       .on(RoomEvent.ParticipantDisconnected, afterEvent)
       .on(RoomEvent.TrackUnpublished, afterEvent)
+      .on(RoomEvent.TrackPublished, afterEvent)
       .on(RoomEvent.TrackSubscribed, afterEvent)
       .on(RoomEvent.TrackUnsubscribed, afterEvent)
       .on(RoomEvent.LocalTrackPublished, afterEvent)

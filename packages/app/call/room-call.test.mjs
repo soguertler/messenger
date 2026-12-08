@@ -89,11 +89,14 @@ try {
     .locator("footer")
     .getByRole("button", { name: "Mute microphone", exact: true })
     .click();
+  const peerMuted = second.getByText("Microphone muted", { exact: true }).first();
+  await peerMuted.waitFor({ state: "attached" });
   await waitForAudio(second, false);
   await first
     .getByRole("region", { name: "Room call" })
     .getByRole("button", { name: "Unmute microphone", exact: true })
     .click();
+  await peerMuted.waitFor({ state: "detached" });
   await waitForAudio(second, true);
   for (const page of participants) {
     await page

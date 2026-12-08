@@ -40,8 +40,8 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   const [mutedMembers, setMutedMembers] = useState<ReadonlySet<string>>(() => new Set());
   const [soundVolumes, setSoundVolumes] = useState<Record<string, number>>({});
   const audio = useRef<HTMLDivElement>(null);
-  const track = useRef<MediaStreamTrack | null>(null);
   const controls = useRef<CallSessionControls | null>(null);
+  const changingMute = useRef(false);
   const [noiseSuppression, setNoiseSuppression] = useState(true);
   const noiseSuppressionEnabled = useRef(true);
   const [tiles, setTiles] = useState<CallTile[]>([]);
@@ -97,12 +97,11 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
           },
           audioContext: context,
           noiseSuppression: noiseSuppressionEnabled.current,
-          ready(mic, encrypted, sessionControls) {
+          ready(encrypted, sessionControls) {
             if (signal.aborted) return;
             if (!connected) playCallTone(context, "join", cueVolume.current);
             connected = true;
             controls.current = sessionControls;
-            track.current = mic;
             setState({ phase: "connected", encrypted, muted: false });
           },
         });
@@ -118,7 +117,7 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
       }
       controls.current = null;
       changing.current = false;
-      track.current = null;
+      changingMute.current = false;
     };
   }, [client, roomId, requested]);
   function resetCall() {
@@ -151,10 +150,20 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     setState({ phase: "idle" });
     setRequested(false);
   }
-  function toggleMute() {
-    if (state.phase !== "connected" || !track.current) return;
-    track.current.enabled = state.muted;
-    setState({ ...state, muted: !state.muted });
+  async function toggleMute() {
+    const session = controls.current;
+    if (state.phase !== "connected" || !session || changingMute.current) return;
+    const muted = !state.muted;
+    changingMute.current = true;
+    try {
+      await session.setMicrophoneMuted(muted);
+      if (controls.current === session)
+        setState((current) => (current.phase === "connected" ? { ...current, muted } : current));
+    } catch (error) {
+      if (controls.current === session) console.error("Could not change microphone mute", error);
+    } finally {
+      if (controls.current === session) changingMute.current = false;
+    }
   }
   async function toggleVideo(source: VideoSource) {
     const session = controls.current;

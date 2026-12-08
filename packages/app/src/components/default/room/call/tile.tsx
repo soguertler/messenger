@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Monitor } from "lucide-react";
+import { MicOff, Monitor } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { useMemberPreview } from "@/hooks/use-member-preview";
 import type { CallTile } from "@/lib/call/participants";
@@ -65,6 +65,12 @@ export function ParticipantTile({
       )}
       <span className="absolute bottom-1.5 left-2 flex max-w-[90%] items-center gap-1 rounded bg-background/90 px-1.5 py-0.5 text-xs">
         {tile.speaking && <span className="sr-only">Speaking:</span>}
+        {tile.microphoneMuted && (
+          <>
+            <MicOff aria-hidden size={14} className="shrink-0 text-destructive" />
+            <span className="sr-only">Microphone muted</span>
+          </>
+        )}
         {tile.screen && <Monitor aria-hidden size={12} />}
         <span className="truncate">{label}</span>
       </span>
