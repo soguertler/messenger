@@ -5,6 +5,7 @@ import E2EEWorker from "livekit-client/e2ee-worker?worker";
 import { createSoundboard, readSoundPacket, soundPacket } from "@/lib/call/soundboard";
 import { soundTopic, type PackItem } from "@/lib/media-packs";
 import { readCallConnection, type CallConnectionSample } from "@/lib/call/connection-stats";
+import { createVoiceOutput } from "@/lib/call/voice-output";
 import type { MatrixClient } from "@/lib/matrix";
 interface Media {
   onParticipants: (
@@ -20,6 +21,8 @@ export interface CallSessionControls {
   playSound: (sound: PackItem) => Promise<void>;
   setSoundVolume: (userId: string, value: number) => void;
   setMemberMuted: (userId: string, muted: boolean) => void;
+  setVoiceVolume: (userId: string, volume: number) => void;
+  setSoundboardMuted: (userId: string, muted: boolean) => void;
   setOutput: (volume: number) => void;
   setMicrophoneMuted: (muted: boolean) => Promise<void>;
   setNoiseSuppression: (enabled: boolean) => void;
@@ -95,7 +98,8 @@ export async function runCall({
   void capture.catch(() => undefined);
   let statsTimer: ReturnType<typeof setTimeout> | undefined;
   let statusTimer: ReturnType<typeof setInterval> | undefined;
-  const audio = new Map<HTMLMediaElement, string>();
+  let roster = new Map<string, string>();
+  const voice = createVoiceOutput((identity) => roster.get(identity));
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<void>((resolve) => {
     onAbort = resolve;
@@ -114,16 +118,6 @@ export async function runCall({
     }, 250);
     worker = encrypted ? new E2EEWorker() : undefined;
     const board = audioContext && createSoundboard(client, signal, audioContext);
-    let output = 1;
-    let roster = new Map<string, string>();
-    const muted = new Set<string>();
-    function applyOutput() {
-      for (const [player, identity] of audio) {
-        player.volume = output;
-        const userId = roster.get(identity);
-        player.muted = output === 0 || (!!userId && muted.has(userId));
-      }
-    }
     const transport: Media = new MatrixRtcCall({
       call,
       livekit: {
@@ -161,7 +155,7 @@ export async function runCall({
           rtc_identity ? [[rtc_identity, user_id]] : [],
         ),
       );
-      applyOutput();
+      voice.refresh();
       observe.refresh();
       if (!signal.aborted)
         members([
@@ -197,16 +191,12 @@ export async function runCall({
         )
           return;
         const player = track.attach();
-        audio.set(player, participant.identity);
-        applyOutput();
+        voice.add(player, participant.identity);
         element.append(player);
       });
       lk.on(livekit.RoomEvent.TrackUnsubscribed, (track) => {
         if (track.kind !== livekit.Track.Kind.Audio) return;
-        for (const player of track.detach()) {
-          player.remove();
-          audio.delete(player);
-        }
+        for (const player of track.detach()) voice.remove(player);
       });
     };
     const format = session.format;
@@ -252,15 +242,17 @@ export async function runCall({
         board?.setVolume(userId, value);
       },
       setMemberMuted(userId, value) {
-        if (value) muted.add(userId);
-        else muted.delete(userId);
+        voice.setMuted(userId, value);
+      },
+      setVoiceVolume(userId, value) {
+        voice.setVolume(userId, value);
+      },
+      setSoundboardMuted(userId, value) {
         board?.setMuted(userId, value);
-        applyOutput();
       },
       setOutput(volume) {
-        output = volume;
+        voice.setOutput(volume);
         board?.setOutput(volume);
-        applyOutput();
       },
       async setEnabled(source, enabled) {
         signal.throwIfAborted();
@@ -293,7 +285,7 @@ export async function runCall({
     clearInterval(statusTimer);
     clearTimeout(statsTimer);
     microphone?.stop();
-    for (const player of audio.keys()) player.remove();
+    voice.close();
     try {
       await media?.disconnect();
     } finally {

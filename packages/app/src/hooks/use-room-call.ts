@@ -11,6 +11,14 @@ export type CallState =
   | { phase: "idle" }
   | { phase: "connecting" }
   | { phase: "connected"; encrypted: boolean; muted: boolean };
+export interface ParticipantAudioControls {
+  voiceVolumes: Readonly<Record<string, number>>;
+  mutedMembers: ReadonlySet<string>;
+  mutedSoundboards: ReadonlySet<string>;
+  setVoiceVolume: (userId: string, volume: number) => void;
+  setMemberMuted: (userId: string, muted: boolean) => void;
+  setSoundboardMuted: (userId: string, muted: boolean) => void;
+}
 export interface CallControls {
   state: CallState;
   tiles: readonly CallTile[];
@@ -27,6 +35,7 @@ export interface CallControls {
   pendingVideo: VideoSource | undefined;
   toggleCall: () => void;
   toggleMute: () => void;
+  participantAudio?: ParticipantAudioControls;
   noiseSuppression?: { enabled: boolean; toggle: () => void };
 }
 export function useRoomCall(client: MatrixClient, roomId: string) {
@@ -39,6 +48,8 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   const cueVolume = useRef(1);
   const [mutedMembers, setMutedMembers] = useState<ReadonlySet<string>>(() => new Set());
   const [soundVolumes, setSoundVolumes] = useState<Record<string, number>>({});
+  const [voiceVolumes, setVoiceVolumes] = useState<Record<string, number>>({});
+  const [mutedSoundboards, setMutedSoundboards] = useState<ReadonlySet<string>>(() => new Set());
   const audio = useRef<HTMLDivElement>(null);
   const controls = useRef<CallSessionControls | null>(null);
   const changingMute = useRef(false);
@@ -145,7 +156,9 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     setOutput(1);
     audibleVolume.current = 1;
     setSoundVolumes({});
+    setVoiceVolumes({});
     setMutedMembers(new Set());
+    setMutedSoundboards(new Set());
     setTiles([]);
     setConnectionStats([]);
     setPendingVideo(undefined);
@@ -210,6 +223,15 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     controls.current?.setOutput(value);
     setOutput(value);
   }
+  function setMemberMuted(userId: string, muted: boolean) {
+    controls.current?.setMemberMuted(userId, muted);
+    setMutedMembers((previous) => {
+      const next = new Set(previous);
+      if (muted) next.add(userId);
+      else next.delete(userId);
+      return next;
+    });
+  }
   const call: CallControls = {
     state,
     tiles,
@@ -217,14 +239,25 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     output,
     soundVolumes,
     mutedMembers,
-    setMemberMuted(userId: string, muted: boolean) {
-      controls.current?.setMemberMuted(userId, muted);
-      setMutedMembers((previous) => {
-        const next = new Set(previous);
-        if (muted) next.add(userId);
-        else next.delete(userId);
-        return next;
-      });
+    setMemberMuted,
+    participantAudio: {
+      voiceVolumes,
+      mutedMembers,
+      mutedSoundboards,
+      setMemberMuted,
+      setVoiceVolume(userId, volume) {
+        controls.current?.setVoiceVolume(userId, volume);
+        setVoiceVolumes((previous) => ({ ...previous, [userId]: volume }));
+      },
+      setSoundboardMuted(userId, muted) {
+        controls.current?.setSoundboardMuted(userId, muted);
+        setMutedSoundboards((previous) => {
+          const next = new Set(previous);
+          if (muted) next.add(userId);
+          else next.delete(userId);
+          return next;
+        });
+      },
     },
     async playSound(sound: PackItem) {
       await controls.current?.playSound(sound);

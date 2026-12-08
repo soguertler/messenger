@@ -43,6 +43,7 @@ export function CallStatus({
   toggleMute,
   toggleVideo,
   pendingVideo,
+  participantAudio,
   components: {
     Stage = CallStage,
     ViewControls = CallViewControls,
@@ -102,6 +103,8 @@ export function CallStatus({
           widgets={widgets}
           removeWidget={removeWidget}
           focus={{ current: focusedTile, select: setFocusedTile }}
+          participantAudio={participantAudio}
+          portalContainer={portalContainer}
         />
       ) : (
         <div className="flex-1" />
@@ -183,7 +186,6 @@ export function CallStatus({
               volume={soundboard.output}
               setVolume={soundboard.setCallOutput}
               toggleVolumeMute={soundboard.toggleCallOutput}
-              participantAudio={{ ...soundboard, roomId }}
               fullscreen={fullscreen.active}
               toggleFullscreen={fullscreen.available ? fullscreen.toggle : undefined}
               portalContainer={portalContainer}

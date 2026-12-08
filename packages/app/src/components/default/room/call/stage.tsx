@@ -1,6 +1,7 @@
-import { useState, type ComponentType } from "react";
+import { useState, type ComponentType, type RefObject } from "react";
 import type { RoomWidget } from "@messenger/bindings/client";
 import type { CallTile } from "@/lib/call/participants";
+import type { ParticipantAudioControls } from "@/hooks/use-room-call";
 import { ParticipantTile, type ParticipantTileProps } from "@/components/default/room/call/tile";
 import { WidgetTile, type WidgetTileProps } from "@/components/default/room/call/widget/tile";
 
@@ -12,6 +13,8 @@ export interface CallStageFocus {
 export interface CallStageProps {
   roomId: string;
   tiles: readonly CallTile[];
+  participantAudio?: ParticipantAudioControls | undefined;
+  portalContainer?: RefObject<HTMLElement | null> | undefined;
   widgets?: readonly RoomWidget[];
   removeWidget?: (id: string) => void;
   focus?: {
@@ -27,6 +30,8 @@ export interface CallStageProps {
 export function CallStage({
   roomId,
   tiles,
+  participantAudio,
+  portalContainer,
   widgets = [],
   focus,
   removeWidget,
@@ -78,6 +83,8 @@ export function CallStage({
                   featured={featured}
                   compact={compact}
                   onSelect={onSelect}
+                  audio={participantAudio}
+                  portalContainer={portalContainer}
                 />
               ) : (
                 <Widget

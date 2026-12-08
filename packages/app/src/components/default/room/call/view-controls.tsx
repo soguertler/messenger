@@ -2,20 +2,11 @@ import { useEffect, useRef, type RefObject } from "react";
 import { LayoutGrid, Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@messenger/shadcn/ui";
 import { useMessengerComponents } from "@/globals";
-import { useMemberPreview } from "@/hooks/use-member-preview";
-import type { CallControls } from "@/hooks/use-room-call";
-
-type ParticipantAudio = Pick<
-  CallControls,
-  "members" | "mutedMembers" | "setMemberMuted" | "soundVolumes" | "setSoundVolume"
-> & { roomId: string };
-
 export interface CallViewControlsProps {
   backToGrid?: (() => void) | undefined;
   volume: number;
   setVolume: (volume: number) => void;
   toggleVolumeMute?: (() => void) | undefined;
-  participantAudio?: ParticipantAudio;
   fullscreen: boolean;
   toggleFullscreen?: (() => void) | undefined;
   portalContainer?: RefObject<HTMLElement | null> | undefined;
@@ -26,7 +17,6 @@ export function CallViewControls({
   volume,
   setVolume,
   toggleVolumeMute,
-  participantAudio,
   fullscreen,
   toggleFullscreen,
   portalContainer,
@@ -103,16 +93,6 @@ export function CallViewControls({
             className="w-full accent-primary"
             onChange={(event) => setVolume(event.currentTarget.valueAsNumber / 100)}
           />
-          {participantAudio && participantAudio.members.length > 0 && (
-            <details className="border-t pt-2">
-              <summary className="cursor-pointer text-xs font-medium">Participant audio</summary>
-              <div className="mt-2 grid max-h-48 gap-2 overflow-y-auto pe-1">
-                {participantAudio.members.map((userId) => (
-                  <ParticipantVolume key={userId} userId={userId} audio={participantAudio} />
-                ))}
-              </div>
-            </details>
-          )}
         </PopoverContent>
       </Popover>
       {toggleFullscreen && (
@@ -128,43 +108,6 @@ export function CallViewControls({
           {fullscreen ? <Minimize /> : <Maximize />}
         </Button>
       )}
-    </div>
-  );
-}
-
-function ParticipantVolume({ userId, audio }: { userId: string; audio: ParticipantAudio }) {
-  const { Button } = useMessengerComponents();
-  const profile = useMemberPreview(audio.roomId, userId, false);
-  const name = profile?.name || userId;
-  const muted = audio.mutedMembers.has(userId);
-  const muteLabel = `${muted ? "Unmute" : "Mute"} ${name} in call`;
-  return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <label className="grid min-w-0 flex-1 gap-1">
-        <span className="truncate text-xs" title={name}>
-          {name}
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          value={audio.soundVolumes[userId] ?? 1}
-          aria-label={`${name} sound volume`}
-          className="w-full accent-primary"
-          onChange={(event) => audio.setSoundVolume(userId, event.currentTarget.valueAsNumber)}
-        />
-      </label>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={muteLabel}
-        title={muteLabel}
-        onClick={() => audio.setMemberMuted(userId, !muted)}
-      >
-        {muted ? <VolumeX /> : <Volume2 />}
-      </Button>
     </div>
   );
 }

@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { MicOff, Monitor } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { useMemberPreview } from "@/hooks/use-member-preview";
 import type { CallTile } from "@/lib/call/participants";
+import type { ParticipantAudioControls } from "@/hooks/use-room-call";
+import { ParticipantAudioMenu } from "@/components/default/room/call/participant-audio-menu";
 
 export interface ParticipantTileProps {
   tile: CallTile;
@@ -10,6 +12,8 @@ export interface ParticipantTileProps {
   featured?: boolean;
   compact?: boolean;
   onSelect?: () => void;
+  audio?: ParticipantAudioControls | undefined;
+  portalContainer?: RefObject<HTMLElement | null> | undefined;
 }
 
 export function ParticipantTile({
@@ -18,6 +22,8 @@ export function ParticipantTile({
   featured,
   compact,
   onSelect,
+  audio,
+  portalContainer,
 }: ParticipantTileProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const { Button } = useMessengerComponents();
@@ -32,7 +38,7 @@ export function ParticipantTile({
     };
   }, [tile.video]);
   const label = tile.screen ? `${tile.name} · Screen share` : tile.name;
-  return (
+  const content = (
     <div
       className={`relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden rounded-lg border
       ${tile.video ? "border-foreground/10 bg-foreground/95" : "border-border bg-accent/65"}`}
@@ -84,6 +90,18 @@ export function ParticipantTile({
         />
       )}
     </div>
+  );
+  return audio && tile.userId && !tile.local ? (
+    <ParticipantAudioMenu
+      name={tile.name}
+      userId={tile.userId}
+      audio={audio}
+      portalContainer={portalContainer}
+    >
+      {content}
+    </ParticipantAudioMenu>
+  ) : (
+    content
   );
 }
 

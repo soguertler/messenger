@@ -15,6 +15,7 @@
     "test:room-call": "node call/room-call.test.mjs",
     "test:call-media": "node call/microphone.test.mjs",
     "test:call-soundboard": "node call/soundboard.test.mjs",
+    "test:call-voice-output": "node call/voice-output.test.mjs",
     "test:call-widget-navigation": "node call/widget-navigation.test.mjs",
     "typecheck": "tsc --noEmit",
     "prepare:call": "node call/prepare.mjs"

@@ -9,3 +9,4 @@ export { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "./popover
 export { Switch } from "./switch"
 export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "./select"
 export { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "./progress"
+export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuGroup, ContextMenuLabel, ContextMenuItem, ContextMenuCheckboxItem, ContextMenuSeparator } from "./context-menu"
