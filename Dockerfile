@@ -16,7 +16,12 @@ RUN cd packages/bindings && wasm-pack build --target web --out-dir pkg --release
 
 COPY . .
 RUN pnpm install --frozen-lockfile \
-    && MESSENGER_STATIC=1 pnpm -F @messenger/app build
+    && MESSENGER_STATIC=1 pnpm -F @messenger/app build \
+    && pnpm --filter './packages/widgets/*' build \
+    && mkdir -p packages/app/dist/client/widgets \
+    && for widget in packages/widgets/*; do \
+        cp -R "$widget/dist" "packages/app/dist/client/widgets/${widget##*/}" || exit 1; \
+    done
 
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

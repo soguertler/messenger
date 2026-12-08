@@ -9,10 +9,11 @@ YouTube player or select **Resume here** for a direct media file.
 
 ## Build and install
 
-Run `pnpm -F @messenger/poryzwatch build` and serve this package's `dist`
-directory over HTTPS. In Messenger, add its URL as a room widget from room
-settings, open it in a call, and grant room access. Use an origin separate from
-Messenger. See [getting started with Messenger](../../README.md).
+The Messenger container bundles PoryZwatch at `/widgets/poryzwatch/`. For a
+standalone deployment, run `pnpm -F @messenger/poryzwatch build` and serve this
+package's `dist` directory. Serve the widget over HTTPS on an origin separate
+from Messenger. Add its URL in room settings, open it in a call, and grant
+room access. See the [Messenger container setup](../../../README.md#container).
 
 For another Matrix widget host, configure the widget, room, and user ID
 substitutions in the widget URL. Messenger supplies them automatically. A URL

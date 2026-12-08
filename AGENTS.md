@@ -37,7 +37,7 @@ Pass views the state and actions needed to render and interact. In the default a
 - A new widget needs an explicit **Load widget** action. Remember that choice by account store, room, widget ID, and URL, including whether room-event access was granted. Reopening its tile can reuse the saved choice. Fetch a widget favicon only after loading is authorized. Reuse account-scoped cached icons in previews and clear them on sign-out. The widget icon service worker serves cached images without contacting widget origins.
 - Keep the widget iframe bridge in `packages/app/src/lib/call/widget.ts` and capability checks in `packages/bindings/src/widgets.rs`. Validate message origin, iframe source, and widget ID before handling requests. Keep room-event access opt-in and scope history and media reads to the permitted room and widget.
 - Keep the soundboard anchored to its trigger with the shared Popover. Call output and participant audio controls belong in the call volume popover. Sound uploads generate an internal pack key and display a name. Emoji shortcodes are entered by users for typing into messages.
-- PoryZwatch is a standalone widget in `packages/poryzwatch`. Changes to its event types or history requests may also need updates in the Messenger widget host. Use [the PoryZwatch README](packages/poryzwatch/README.md) for the development server and test setup.
+- Standalone widgets live in `packages/widgets/`. The deployment image serves their builds at `/widgets/<package-directory>/`. Changes to their event types or history requests may also need updates in the Messenger widget host. Use [the PoryZwatch README](packages/widgets/poryzwatch/README.md) for the development server and test setup.
 
 ## Extend the timeline through renderers
 

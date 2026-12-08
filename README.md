@@ -15,6 +15,8 @@ docker run --rm -p 8080:80 messenger
 
 Open http://localhost:8080. For deployment on a non-localhost origin, serve Messenger behind HTTPS so browser storage and call media work. The GitHub Actions workflow publishes `ghcr.io/<owner>/<repository>:latest` and a commit-specific `sha-<commit>` tag on pushes to `main`.
 
+The container serves bundled widgets under `/widgets/<name>/`. To add PoryZwatch to a room, route a separate HTTPS origin, such as `widgets.example.com`, to the container's `/widgets/` paths and register `https://widgets.example.com/widgets/poryzwatch/` in room settings.
+
 ## Matrix client
 
 Import `MatrixClient` from `@messenger/bindings/client` to use the Rust SDK from TypeScript. The wrapper initializes WebAssembly on login or restore and validates room lists and history pages as they cross the binding boundary.

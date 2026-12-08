@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "packages/widgets/*"
 
 enableGlobalVirtualStore: true
 ignoreScripts: true
