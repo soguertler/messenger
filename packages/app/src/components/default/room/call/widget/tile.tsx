@@ -1,11 +1,26 @@
 import { WidgetIcon } from "@/components/shared/widget-icon";
 import { useEffect, useRef, useState } from "react";
-import { Check, Shield, X } from "lucide-react";
+import { Shield, X } from "lucide-react";
 import type { RoomWidget } from "@messenger/bindings/client";
+import { Switch } from "@messenger/shadcn/ui";
 import { useMessengerComponents } from "@/globals";
 import { useMessengerSession } from "@/session-context";
 import { connectWidget } from "@/lib/call/widget";
 import { failure } from "@/lib/matrix";
+import type { WidgetPermissions } from "@/lib/state/protocol";
+
+const permissionOptions = [
+  {
+    key: "roomEvents",
+    label: "Allow room widget events",
+    description: "Read and send supported widget events in this room.",
+  },
+  {
+    key: "roomMessages",
+    label: "Allow room messages",
+    description: "Read messages in this room and post notice replies as you.",
+  },
+] as const;
 
 export interface WidgetTileProps {
   roomId: string;
@@ -37,8 +52,8 @@ function WidgetTileContent({
 }: WidgetTileProps) {
   const { client } = useMessengerSession();
   const { Button } = useMessengerComponents();
-  const [access, setAccess] = useState<boolean>();
-  const [grant, setGrant] = useState(false);
+  const [access, setAccess] = useState<WidgetPermissions>();
+  const [grant, setGrant] = useState<WidgetPermissions>({ roomEvents: false, roomMessages: false });
   const [loadingPermission, setLoadingPermission] = useState(true);
   const [error, setError] = useState("");
   const ref = useRef<HTMLIFrameElement>(null);
@@ -167,37 +182,48 @@ function WidgetTileContent({
               </>
             ) : (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  role="switch"
-                  aria-checked={grant}
-                  aria-label="Allow room widget events"
-                  onClick={() => setGrant(!grant)}
-                  className="h-auto w-full justify-between gap-2 rounded-lg px-2.5 py-2 text-left whitespace-normal"
-                >
-                  <span className="grid min-w-0">
-                    <span className="text-xs font-medium">Allow room widget events</span>
-                    <span className="text-xs font-normal text-muted-foreground">
-                      This widget can read and send supported events in this room.
-                    </span>
-                  </span>
-                  <span
-                    className={`grid size-5 shrink-0 place-items-center rounded border-2 ${grant ? "border-primary bg-primary text-primary-foreground" : "border-foreground/55 bg-background"}`}
+                <div className="divide-y overflow-hidden rounded-lg border bg-muted/40">
+                  {permissionOptions.map(({ key, label, description }) => (
+                    <label
+                      key={key}
+                      className="flex items-center justify-between gap-3 px-2.5 py-2"
+                    >
+                      <span className="grid gap-0.5 text-xs">
+                        <span className="font-medium">{label}</span>
+                        <span className="text-muted-foreground">{description}</span>
+                      </span>
+                      <Switch
+                        aria-label={label}
+                        checked={grant[key]}
+                        onCheckedChange={(checked) =>
+                          setGrant((previous) => ({ ...previous, [key]: checked }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={grant.roomEvents && grant.roomMessages}
+                    onClick={() => setGrant({ roomEvents: true, roomMessages: true })}
                   >
-                    {grant && <Check aria-hidden className="size-3.5" />}
-                  </span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    void client.widgetPermission(roomId, id, url, grant).catch(() => undefined);
-                    setAccess(grant);
-                  }}
-                >
-                  Load widget
-                </Button>
+                    Allow all
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => {
+                      void client.widgetPermission(roomId, id, url, grant).catch(() => undefined);
+                      setAccess(grant);
+                    }}
+                  >
+                    Load widget
+                  </Button>
+                </div>
               </>
             )}
           </div>

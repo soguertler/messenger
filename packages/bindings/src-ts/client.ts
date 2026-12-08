@@ -506,13 +506,14 @@ export class MatrixClient {
   roomWidgetUrl(roomId: string, widget: RoomWidget, template: string, language: string) {
     return this.raw.room_widget_url(roomId, widget.id, template, language);
   }
-  startRoomWidget(roomId: string, widget: RoomWidget, roomAccess: boolean) {
+  startRoomWidget(roomId: string, widget: RoomWidget, roomAccess: boolean, roomMessages = false) {
     return this.raw.start_room_widget(
       roomId,
       widget.id,
       widget.url,
       widget.waitForLoad,
       roomAccess,
+      roomMessages,
     );
   }
   async attachmentPreview(

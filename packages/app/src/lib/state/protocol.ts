@@ -106,6 +106,11 @@ export const emojiRecentsKey = "emoji-recents";
 export const widgetPermissionKey = (room: string, widget: string) =>
   "widget-permission:" + JSON.stringify([room, widget]);
 
+export interface WidgetPermissions {
+  roomEvents: boolean;
+  roomMessages: boolean;
+}
+
 export type Request =
   | { type: "login"; credentials: Credentials; account: string }
   | { type: "restore"; browser?: LegacyBrowserState }
@@ -114,7 +119,13 @@ export type Request =
   | { type: "endSession" }
   | { type: "purgePending" }
   | { type: "emojiRecents"; record?: string }
-  | { type: "widgetPermission"; room: string; widget: string; url: string; allowed?: boolean }
+  | {
+      type: "widgetPermission";
+      room: string;
+      widget: string;
+      url: string;
+      allowed?: WidgetPermissions;
+    }
   | { type: "delete"; account: string }
   | { type: "call"; method: (typeof reads)[number] | Action; args: unknown[] }
   | { type: "preference"; key: string; value?: PreferenceValue }

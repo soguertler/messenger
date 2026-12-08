@@ -14,6 +14,7 @@ import {
   type Response,
   type RoomSnapshot,
   type Selection,
+  type WidgetPermissions,
   type WorkerRestoreStage,
 } from "./protocol";
 
@@ -156,8 +157,8 @@ class SessionClient {
     });
   }
 
-  widgetPermission(room: string, widget: string, url: string, allowed?: boolean) {
-    return this.connection.request<boolean | undefined>({
+  widgetPermission(room: string, widget: string, url: string, allowed?: WidgetPermissions) {
+    return this.connection.request<WidgetPermissions | undefined>({
       type: "widgetPermission",
       room,
       widget,

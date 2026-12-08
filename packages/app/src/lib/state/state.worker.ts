@@ -266,9 +266,15 @@ async function receive(id: number, request: Request) {
     case "widgetPermission": {
       const key = widgetPermissionKey(request.room, request.widget);
       if (request.allowed !== undefined)
-        return writeState(client.store, key, [request.url, request.allowed]);
-      const permission = await readState<[string, boolean]>(client.store, key);
-      return permission?.[0] === request.url ? permission[1] : undefined;
+        return writeState(client.store, key, [
+          request.url,
+          request.allowed.roomEvents,
+          request.allowed.roomMessages,
+        ]);
+      const permission = await readState<[string, boolean, boolean?]>(client.store, key);
+      return permission?.[0] === request.url
+        ? { roomEvents: permission[1] === true, roomMessages: permission[2] === true }
+        : undefined;
     }
     case "emojiRecents": {
       const id = request.record;

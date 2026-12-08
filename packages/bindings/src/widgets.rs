@@ -58,6 +58,7 @@ fn wait_for_load() -> bool {
 
 struct WidgetPermissions {
     room_access: bool,
+    room_messages: bool,
     room: matrix_sdk::Room,
 }
 
@@ -86,26 +87,47 @@ fn widget_event(filter: &Filter, reading: bool) -> bool {
             .any(|prefix| kind.starts_with(prefix)))
 }
 
+fn widget_message(filter: &Filter, reading: bool) -> bool {
+    let Filter::MessageLike(MessageLikeEventFilter::RoomMessageWithMsgtype(msgtype)) = filter
+    else {
+        return false;
+    };
+    msgtype == "m.notice"
+        || (reading
+            && matches!(
+                msgtype.as_str(),
+                "m.text" | "m.audio" | "m.image" | "m.file"
+            ))
+}
+
 impl CapabilitiesProvider for WidgetPermissions {
     async fn acquire_capabilities(&self, requested: Capabilities) -> Capabilities {
-        if !self.room_access {
+        if !self.room_access && !self.room_messages {
             return Capabilities::default();
         }
         Capabilities {
             read: requested
                 .read
                 .into_iter()
-                .filter(|filter| widget_event(filter, true))
+                .filter(|filter| {
+                    (self.room_access && widget_event(filter, true))
+                        || (self.room_messages && widget_message(filter, true))
+                })
                 .collect(),
             send: requested
                 .send
                 .into_iter()
-                .filter(|filter| widget_event(filter, false))
+                .filter(|filter| {
+                    (self.room_access && widget_event(filter, false))
+                        || (self.room_messages && widget_message(filter, false))
+                })
                 .collect(),
-            download_file: requested.download_file,
-            send_delayed_event: requested.send_delayed_event
+            download_file: self.room_access && requested.download_file,
+            send_delayed_event: self.room_access
+                && requested.send_delayed_event
                 && matches!(self.room.encryption_state(), EncryptionState::NotEncrypted),
-            update_delayed_event: requested.update_delayed_event
+            update_delayed_event: self.room_access
+                && requested.update_delayed_event
                 && matches!(self.room.encryption_state(), EncryptionState::NotEncrypted),
             ..Default::default()
         }
@@ -337,6 +359,7 @@ impl MatrixClient {
         url: &str,
         wait_for_load: bool,
         room_access: bool,
+        room_messages: bool,
     ) -> Result<RoomWidgetSession, JsError> {
         let room = self.room(room_id)?;
         if room.state() != RoomState::Joined {
@@ -352,6 +375,7 @@ impl MatrixClient {
                     driver_room,
                     WidgetPermissions {
                         room_access,
+                        room_messages,
                         room: room_for_permissions,
                     },
                 ),

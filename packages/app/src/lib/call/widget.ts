@@ -1,5 +1,6 @@
 import type { RoomWidget } from "@messenger/bindings/client";
 import type { MatrixClient } from "@/lib/matrix";
+import type { WidgetPermissions } from "@/lib/state/protocol";
 
 export function widgetUrl(value: string) {
   const url = new URL(value);
@@ -32,7 +33,7 @@ export async function connectWidget(
   roomId: string,
   widget: RoomWidget,
   frame: HTMLIFrameElement,
-  roomAccess: boolean,
+  { roomEvents, roomMessages }: WidgetPermissions,
   signal: AbortSignal,
 ) {
   const template = widgetTemplate(widgetUrl(widget.url));
@@ -45,7 +46,7 @@ export async function connectWidget(
   expanded.searchParams.set("widgetId", widget.id);
   expanded.searchParams.set("parentUrl", location.origin);
 
-  const session = await client.startRoomWidget(roomId, widget, roomAccess);
+  const session = await client.startRoomWidget(roomId, widget, roomEvents, roomMessages);
   if (signal.aborted) {
     session.close();
     signal.throwIfAborted();
@@ -57,7 +58,7 @@ export async function connectWidget(
     const uri =
       typeof data === "object" && data && "content_uri" in data ? data.content_uri : undefined;
     try {
-      if (roomAccess && typeof uri === "string" && uri.length <= 2048) {
+      if (roomEvents && typeof uri === "string" && uri.length <= 2048) {
         const file = await client.roomWidgetAvatar(roomId, uri);
         if (file && file.size <= 2 * 1024 * 1024) {
           if (!signal.aborted) post({ ...message, response: { file } });
@@ -72,7 +73,7 @@ export async function connectWidget(
   }
   async function sendMediaHistory(message: Record<string, unknown>, type: string, limit: unknown) {
     try {
-      if (roomAccess) {
+      if (roomEvents) {
         const count =
           typeof limit === "number" && Number.isInteger(limit)
             ? Math.min(250, Math.max(1, limit))
@@ -93,7 +94,7 @@ export async function connectWidget(
   let delayedLeaveRequest: string | undefined;
   let delayedLeaveId: string | undefined;
   function allowDelayedLeave(message: Record<string, unknown>, data: object) {
-    if (!roomAccess || typeof message["requestId"] !== "string") return false;
+    if (!roomEvents || typeof message["requestId"] !== "string") return false;
     if (message["action"] === "org.matrix.msc4157.update_delayed_event") {
       return (
         !!delayedLeaveId &&
