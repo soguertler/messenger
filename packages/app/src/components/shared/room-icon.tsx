@@ -1,6 +1,7 @@
 import { useMessengerSession } from "@/session-context";
 import { useEffect, useState } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@messenger/shadcn/ui";
+import { Avatar } from "@messenger/shadcn/ui";
+import { AvatarFace } from "@/components/shared/avatar-face";
 import { avatarColor } from "@/lib/avatar-color";
 import type { Room } from "@/lib/types";
 
@@ -33,8 +34,12 @@ export function RoomIcon({ room }: RoomIconProps) {
   const initial = Array.from(room.name.trim())[0]?.toUpperCase() || "#";
   return (
     <Avatar aria-hidden className={room.isSpace ? "size-6 rounded-md" : "size-6"}>
-      {src && <AvatarImage src={src} alt="" />}
-      <AvatarFallback className={avatarColor(room.id) + " text-xs"}>{initial}</AvatarFallback>
+      <AvatarFace
+        key={src}
+        src={src}
+        initial={initial}
+        fallbackClass={avatarColor(room.id) + " text-xs"}
+      />
     </Avatar>
   );
 }

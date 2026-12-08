@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Avatar, AvatarFallback } from "@messenger/shadcn/ui";
+import { Avatar } from "@messenger/shadcn/ui";
+import { AvatarFace } from "@/components/shared/avatar-face";
 
 import { avatarColor } from "@/lib/avatar-color";
 
@@ -26,34 +26,5 @@ export function UserAvatar({ userId, name = userId, src, compact }: UserAvatarPr
         fallbackClass={`${avatarColor(userId)} ${compact ? "text-[9px]" : "text-xs"}`}
       />
     </Avatar>
-  );
-}
-
-function AvatarFace({
-  src,
-  initial,
-  fallbackClass,
-}: {
-  src: string | undefined;
-  initial: string | undefined;
-  fallbackClass: string;
-}) {
-  const [loaded, setLoaded] = useState(false);
-  return (
-    <>
-      {!loaded && <AvatarFallback className={fallbackClass}>{initial}</AvatarFallback>}
-      {src && (
-        <img
-          data-slot="avatar-image"
-          src={src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className={`absolute inset-0 size-full rounded-full object-cover ${loaded ? "" : "invisible"}`}
-          onLoad={() => setLoaded(true)}
-          onError={() => setLoaded(false)}
-        />
-      )}
-    </>
   );
 }
