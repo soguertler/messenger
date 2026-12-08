@@ -125,7 +125,14 @@ export function Workspace({
   const [callRoom, setCallRoom] = useState<MatrixRoom>();
   const { audio, call, connectionStats, joinCall } = useRoomCall(client, callRoom?.id ?? "");
   const activeCall = call.state.phase !== "idle";
-  const callInRoom = !!room && room.id === callRoom?.id;
+  const activeVideoRoom =
+    activeCall && callRoom?.isVideo ? joinedRooms.find(({ id }) => id === callRoom.id) : undefined;
+  // Keep the call room first so navigation cannot move its live iframes in the DOM.
+  const displayedRooms = activeVideoRoom
+    ? [activeVideoRoom, ...(!spaceHome && room?.id !== activeVideoRoom.id ? [room] : [])]
+    : spaceHome
+      ? []
+      : [room];
   function joinCallRoom(target: MatrixRoom) {
     if (activeCall && target.id === callRoom?.id) return;
     setCallRoom(target);
@@ -157,7 +164,7 @@ export function Workspace({
         selectedId={selectedId}
         select={selectRoom}
       />
-      {spaceHome && space ? (
+      {spaceHome && space && (
         <SpaceHomeView
           key={space.id}
           space={space}
@@ -167,27 +174,39 @@ export function Workspace({
           onJoined={openWhenJoined}
           onCreated={(id) => setPendingOpen({ id, parentId: space.id })}
         />
-      ) : (
-        <RoomView
-          emptyMessage={space ? "No joined rooms in this space" : "No rooms outside spaces"}
-          settingsOpen={location.panel === "settings"}
-          onSettingsChange={(open) =>
-            go({ room: selectedId, space: space?.id, panel: open ? "settings" : undefined })
-          }
-          room={room}
-          call={{
-            state: callInRoom ? call.state : { phase: "idle" },
-            available: callInRoom || !activeCall,
-            toggleCall: callInRoom
-              ? call.toggleCall
-              : () => {
-                  if (room && !activeCall) joinCallRoom(room);
-                },
-            ...(callInRoom && { controls: call, toggleMute: call.toggleMute }),
-          }}
-          error={error}
-        />
       )}
+      {displayedRooms.map((displayedRoom) => {
+        const visible = !spaceHome && displayedRoom?.id === room?.id;
+        const callInRoom = !!displayedRoom && displayedRoom.id === callRoom?.id;
+        return (
+          <div
+            key={displayedRoom?.id ?? ""}
+            className={visible ? "contents" : "hidden"}
+            hidden={!visible}
+          >
+            <RoomView
+              emptyMessage={space ? "No joined rooms in this space" : "No rooms outside spaces"}
+              settingsOpen={visible && location.panel === "settings"}
+              onSettingsChange={(open) => {
+                if (visible)
+                  go({ room: selectedId, space: space?.id, panel: open ? "settings" : undefined });
+              }}
+              room={displayedRoom}
+              call={{
+                state: callInRoom ? call.state : { phase: "idle" },
+                available: callInRoom || !activeCall,
+                toggleCall: callInRoom
+                  ? call.toggleCall
+                  : () => {
+                      if (displayedRoom && !activeCall) joinCallRoom(displayedRoom);
+                    },
+                ...(callInRoom && { controls: call, toggleMute: call.toggleMute }),
+              }}
+              error={error}
+            />
+          </div>
+        );
+      })}
       <div ref={audio} hidden />
     </>
   );

@@ -32,7 +32,7 @@ Pass views the state and actions needed to render and interact. In the default a
 
 ## Work on calls and widgets
 
-- Selecting a video room in the room list joins its call. Keep the session in the workspace while users browse other rooms. The video-room view owns the resizable chat panel and its narrow-screen overlay. Use the shared resizable primitives for split panes.
+- Selecting a video room in the room list joins its call. Keep the session and its mounted video-room view in the workspace while users browse other rooms so live widget iframes survive navigation. The video-room view owns the resizable chat panel and its narrow-screen overlay. Use the shared resizable primitives for split panes.
 - `CallStatus` owns tile focus and the selected widgets for the call view. The call stage renders those tiles, and the room settings own widget registration. Closing a widget tile removes it from the call view. Room-wide removal happens in settings.
 - A new widget needs an explicit **Load widget** action. Remember that choice by account store, room, widget ID, and URL, including whether room-event access was granted. Reopening its tile can reuse the saved choice. Fetch a widget favicon only after loading is authorized. Reuse account-scoped cached icons in previews and clear them on sign-out. The widget icon service worker serves cached images without contacting widget origins.
 - Keep the widget iframe bridge in `packages/app/src/lib/call/widget.ts` and capability checks in `packages/bindings/src/widgets.rs`. Validate message origin, iframe source, and widget ID before handling requests. Keep room-event access opt-in and scope history and media reads to the permitted room and widget.
