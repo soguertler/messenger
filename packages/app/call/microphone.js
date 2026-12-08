@@ -1,10 +1,13 @@
 import { loadRnnoise, RnnoiseWorkletNode } from "./noise-suppressor.js";
 
 let model;
-export async function captureMicrophone(constraints = { audio: true }) {
+export async function captureMicrophone(
+  constraints = { audio: { noiseSuppression: false } },
+  noiseSuppression = true,
+) {
   const stream = await navigator.mediaDevices.getUserMedia(constraints);
   const [input] = stream.getAudioTracks();
-  if (!input) return stream;
+  if (!input) return { stream };
   let context;
   let processor;
   let output;
@@ -36,10 +39,9 @@ export async function captureMicrophone(constraints = { audio: true }) {
     processor.channelCountMode = "explicit";
     const destination = context.createMediaStreamDestination();
     destination.channelCount = 1;
-    context
-      .createMediaStreamSource(new MediaStream([input]))
-      .connect(processor)
-      .connect(destination);
+    const source = context.createMediaStreamSource(new MediaStream([input]));
+    processor.connect(destination);
+    source.connect(noiseSuppression ? processor : destination);
     [output] = destination.stream.getAudioTracks();
     const settings = output.getSettings.bind(output);
     output.getSettings = () => {
@@ -62,7 +64,15 @@ export async function captureMicrophone(constraints = { audio: true }) {
     window.addEventListener("pagehide", release, { once: true });
     stream.removeTrack(input);
     stream.addTrack(output);
-    return stream;
+    return {
+      stream,
+      setNoiseSuppression(enabled) {
+        if (released || enabled === noiseSuppression) return;
+        source.disconnect();
+        source.connect(enabled ? processor : destination);
+        noiseSuppression = enabled;
+      },
+    };
   } catch (error) {
     release();
     for (const track of stream.getTracks()) track.stop();

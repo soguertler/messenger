@@ -1,5 +1,5 @@
 import type { PackItem } from "@/lib/media-packs";
-import type { VideoControls, VideoSource } from "@/lib/call/session";
+import type { CallSessionControls, VideoSource } from "@/lib/call/session";
 import type { CallTile } from "@/lib/call/participants";
 import { callToneDuration, playCallTone } from "@/lib/call/tones";
 import { useEffect, useRef, useState } from "react";
@@ -27,6 +27,7 @@ export interface CallControls {
   pendingVideo: VideoSource | undefined;
   toggleCall: () => void;
   toggleMute: () => void;
+  noiseSuppression?: { enabled: boolean; toggle: () => void };
 }
 export function useRoomCall(client: MatrixClient, roomId: string) {
   const [requested, setRequested] = useState(false);
@@ -40,7 +41,9 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   const [soundVolumes, setSoundVolumes] = useState<Record<string, number>>({});
   const audio = useRef<HTMLDivElement>(null);
   const track = useRef<MediaStreamTrack | null>(null);
-  const controls = useRef<VideoControls | null>(null);
+  const controls = useRef<CallSessionControls | null>(null);
+  const [noiseSuppression, setNoiseSuppression] = useState(true);
+  const noiseSuppressionEnabled = useRef(true);
   const [tiles, setTiles] = useState<CallTile[]>([]);
   const [connectionStats, setConnectionStats] = useState<CallConnectionSample[]>([]);
   const [pendingVideo, setPendingVideo] = useState<VideoSource>();
@@ -93,11 +96,12 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
             ]);
           },
           audioContext: context,
-          ready(mic, encrypted, video) {
+          noiseSuppression: noiseSuppressionEnabled.current,
+          ready(mic, encrypted, sessionControls) {
             if (signal.aborted) return;
             if (!connected) playCallTone(context, "join", cueVolume.current);
             connected = true;
-            controls.current = video;
+            controls.current = sessionControls;
             track.current = mic;
             setState({ phase: "connected", encrypted, muted: false });
           },
@@ -206,6 +210,17 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     pendingVideo,
     toggleCall,
     toggleMute,
+    noiseSuppression: {
+      enabled: noiseSuppression,
+      toggle() {
+        const session = controls.current;
+        if (!session) return;
+        const enabled = !noiseSuppressionEnabled.current;
+        session.setNoiseSuppression(enabled);
+        noiseSuppressionEnabled.current = enabled;
+        setNoiseSuppression(enabled);
+      },
+    },
   };
   return { call, connectionStats, audio, joinCall };
 }

@@ -48,7 +48,7 @@ try {
       return stream;
     };
     const { captureMicrophone } = await import("/microphone.js");
-    const stream = await captureMicrophone({ audio: true });
+    const { stream } = await captureMicrophone();
     const [track] = stream.getAudioTracks();
     const peer = new RTCPeerConnection();
     const sender = peer.addTrack(track, stream);
@@ -83,7 +83,8 @@ try {
     source.connect(destination);
     source.start();
     fixture = destination.stream;
-    const filtered = await captureMicrophone({ audio: true });
+    const { stream: filtered, setNoiseSuppression } = await captureMicrophone();
+    const [filteredTrack] = filtered.getAudioTracks();
     const meter = ctx.createAnalyser();
     ctx.createMediaStreamSource(filtered).connect(meter);
     const rawMeter = ctx.createAnalyser();
@@ -92,21 +93,36 @@ try {
       analyser.getFloatTimeDomainData(samples);
       return samples.reduce((sum, sample) => sum + sample * sample, 0);
     };
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    let inputEnergy = 0;
-    let outputEnergy = 0;
-    for (let i = 0; i < 20; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      inputEnergy += energy(rawMeter);
-      outputEnergy += energy(meter);
+    async function energyRatio() {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      let inputEnergy = 0;
+      let outputEnergy = 0;
+      for (let i = 0; i < 20; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        inputEnergy += energy(rawMeter);
+        outputEnergy += energy(meter);
+      }
+      return outputEnergy / inputEnergy;
     }
-    const attenuated = inputEnergy > 0 && outputEnergy < inputEnergy * 0.5;
-    filtered.getAudioTracks()[0].stop();
+    const attenuated = (await energyRatio()) < 0.5;
+    filteredTrack.enabled = false;
+    setNoiseSuppression(false);
+    const mutePreserved = !filteredTrack.enabled;
+    filteredTrack.enabled = true;
+    const bypassed = (await energyRatio()) > 0.8;
+    setNoiseSuppression(true);
+    const resumed = (await energyRatio()) < 0.5;
+    const trackPreserved = filtered.getAudioTracks()[0] === filteredTrack;
+    filteredTrack.stop();
     source.stop();
     await ctx.close();
     return {
       processed,
       attenuated,
+      bypassed,
+      resumed,
+      trackPreserved,
+      mutePreserved,
       muted,
       audible: peak > 0,
       released,
@@ -115,6 +131,10 @@ try {
   assert.deepEqual(result, {
     processed: true,
     attenuated: true,
+    bypassed: true,
+    resumed: true,
+    trackPreserved: true,
+    mutePreserved: true,
     muted: true,
     audible: true,
     released: true,

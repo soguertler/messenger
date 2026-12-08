@@ -2,7 +2,15 @@ import {
   ConnectionDetails,
   type ConnectionDetailsProps,
 } from "@/components/default/sidebar/footer/connection-details";
-import { MonitorUp, MonitorOff, PhoneOff, Radio, Video, VideoOff } from "lucide-react";
+import {
+  AudioWaveform,
+  MonitorUp,
+  MonitorOff,
+  PhoneOff,
+  Radio,
+  Video,
+  VideoOff,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import { Soundboard, type SoundboardProps } from "@/components/default/room/call/soundboard";
 import { useMessengerComponents } from "@/globals";
@@ -30,6 +38,7 @@ export function CallBar({
   const { Button } = useMessengerComponents();
   const camera = call.tiles.some((tile) => tile.local && !tile.screen && tile.video);
   const screen = call.tiles.some((tile) => tile.local && tile.screen && tile.video);
+  const noiseSuppression = call.noiseSuppression;
   const cameraLabel = camera ? "Turn camera off" : "Turn camera on";
   const screenLabel = screen ? "Stop sharing screen" : "Share screen";
   return (
@@ -61,6 +70,23 @@ export function CallBar({
             </span>
           </Button>
         </div>
+        {noiseSuppression && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary"
+            aria-label="Noise suppression"
+            aria-pressed={noiseSuppression.enabled}
+            title={
+              noiseSuppression.enabled ? "Disable noise suppression" : "Enable noise suppression"
+            }
+            disabled={call.state.phase !== "connected"}
+            onClick={noiseSuppression.toggle}
+          >
+            <AudioWaveform />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"

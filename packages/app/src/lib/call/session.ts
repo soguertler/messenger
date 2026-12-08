@@ -16,11 +16,12 @@ interface Media {
   disconnect(): Promise<void>;
 }
 export type VideoSource = "camera" | "screen";
-export interface VideoControls {
+export interface CallSessionControls {
   playSound: (sound: PackItem) => Promise<void>;
   setSoundVolume: (userId: string, value: number) => void;
   setMemberMuted: (userId: string, muted: boolean) => void;
   setOutput: (volume: number) => void;
+  setNoiseSuppression: (enabled: boolean) => void;
   setEnabled: (source: VideoSource, enabled: boolean) => Promise<void>;
 }
 interface CallSessionOptions {
@@ -32,8 +33,9 @@ interface CallSessionOptions {
   participants: (tiles: CallTile[]) => void;
   connectionStats?: (sample: CallConnectionSample) => void;
   audioContext: AudioContext | undefined;
+  noiseSuppression: boolean;
   members: (members: string[]) => void;
-  ready: (track: MediaStreamTrack, encrypted: boolean, video: VideoControls) => void;
+  ready: (track: MediaStreamTrack, encrypted: boolean, controls: CallSessionControls) => void;
   fail: (error: unknown) => void;
 }
 export async function runCall({
@@ -45,6 +47,7 @@ export async function runCall({
   participants,
   connectionStats,
   audioContext,
+  noiseSuppression,
   members,
   ready,
   fail,
@@ -68,14 +71,24 @@ export async function runCall({
   let worker: Worker | undefined;
   let microphone: MediaStreamTrack | undefined;
   let disposed = false;
-  const capture = measureCallPhase("microphone", () => captureMicrophone()).then(
-    (stream: MediaStream) => {
+  const capture = measureCallPhase("microphone", () =>
+    captureMicrophone(undefined, noiseSuppression),
+  ).then(
+    ({
+      stream,
+      setNoiseSuppression,
+    }: {
+      stream: MediaStream;
+      setNoiseSuppression?: (enabled: boolean) => void;
+    }) => {
       if (disposed || signal.aborted) {
         for (const track of stream.getTracks()) track.stop();
         return;
       }
       microphone = stream.getAudioTracks()[0];
-      return microphone;
+      return microphone && setNoiseSuppression
+        ? { track: microphone, setNoiseSuppression }
+        : undefined;
     },
   );
   void capture.catch(() => undefined);
@@ -197,9 +210,10 @@ export async function runCall({
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     signal.throwIfAborted();
-    const track = await Promise.race([capture, aborted]);
+    const mic = await Promise.race([capture, aborted]);
     signal.throwIfAborted();
-    if (!track) throw new Error("Microphone unavailable");
+    if (!mic) throw new Error("Microphone unavailable");
+    const { track, setNoiseSuppression } = mic;
     const publisher = transport.ownRoom.localParticipant;
     await measureCallPhase("publish-microphone", () =>
       publisher.publishTrack(track, { source: livekit.Track.Source.Microphone }),
@@ -207,6 +221,7 @@ export async function runCall({
     signal.throwIfAborted();
     const local = transport.ownRoom.localParticipant;
     ready(track, encrypted, {
+      setNoiseSuppression,
       async playSound(sound) {
         signal.throwIfAborted();
         const bytes = soundPacket(sound);
