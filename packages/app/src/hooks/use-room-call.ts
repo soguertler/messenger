@@ -56,8 +56,13 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     cueVolume.current = 1;
     let connected = false;
     let previousMembers: Set<string> | undefined;
+    const memberNames = new Map<string, string | undefined>();
     const controller = new AbortController();
     const { signal } = controller;
+    function withMemberName(tile: CallTile): CallTile {
+      const name = !tile.local && tile.userId && memberNames.get(tile.userId);
+      return name ? { ...tile, name } : tile;
+    }
     function fail(cause: unknown) {
       if (signal.aborted) return;
       controller.abort();
@@ -75,7 +80,22 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
           element,
           signal,
           fail,
-          participants: setTiles,
+          participants(next) {
+            if (signal.aborted) return;
+            setTiles(next.map(withMemberName));
+            for (const { local, userId } of next) {
+              if (local || !userId || memberNames.has(userId)) continue;
+              memberNames.set(userId, undefined);
+              void client
+                .memberProfile(roomId, userId, false)
+                .then(({ name }) => {
+                  if (!name || signal.aborted) return;
+                  memberNames.set(userId, name);
+                  setTiles((current) => current.map(withMemberName));
+                })
+                .catch(() => undefined);
+            }
+          },
           members(next) {
             if (signal.aborted) return;
             const roster = new Set(next);

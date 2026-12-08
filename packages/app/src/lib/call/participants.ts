@@ -27,7 +27,7 @@ export function observeCallParticipants(
         if (!id) continue;
         const local = participant === room.localParticipant;
         const userId = resolveUserId(id, local);
-        const name = local ? "You" : participant.name || id;
+        const name = local ? "You" : userId || participant.name || id;
         const microphone = participant.getTrackPublication(Track.Source.Microphone);
         for (const source of [Track.Source.Camera, Track.Source.ScreenShare]) {
           const publication = participant.getTrackPublication(source);
