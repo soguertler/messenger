@@ -10,7 +10,7 @@ await init({
   ),
 });
 
-function join(scheduleLeave) {
+function join(scheduleLeave, overrides = {}) {
   const calls = [];
   const started = Promise.withResolvers();
   const slot = {
@@ -48,6 +48,7 @@ function join(scheduleLeave) {
       if (!restart) calls.push({ cancelled: id });
     },
     close() {},
+    ...overrides,
   };
   const controller = new AbortController();
   const result = joinRoomCall(
@@ -95,3 +96,36 @@ test("cancels the scheduled leave after hanging up", { timeout: 5000 }, async ()
     { cancelled: "delay1" },
   ]);
 });
+
+test(
+  "keeps incoming media keys queued until call membership is ready",
+  { timeout: 5000 },
+  async (t) => {
+    const membership = Promise.withResolvers();
+    const publishing = Promise.withResolvers();
+    const drained = Promise.withResolvers();
+    let reads = 0;
+    const { result } = join(async () => "delay1", {
+      async send_sticky(_type, body) {
+        if (JSON.parse(body).member.membership === "join") {
+          publishing.resolve();
+          await membership.promise;
+        }
+        return "$member";
+      },
+      async take_messages() {
+        reads++;
+        drained.resolve();
+        return "[]";
+      },
+    });
+    await publishing.promise;
+    const readsWhileJoining = reads;
+    membership.resolve();
+    const session = await result;
+    t.after(() => session.leave());
+    await drained.promise;
+    assert.equal(readsWhileJoining, 0);
+    assert.equal(reads, 1);
+  },
+);

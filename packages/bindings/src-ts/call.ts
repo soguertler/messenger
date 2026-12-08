@@ -106,6 +106,7 @@ function host(
   backend: RtcBackend,
   initial: Awaited<ReturnType<typeof snapshot>> & { sticky: string },
   fail: (error: unknown) => void,
+  keysReady: Promise<boolean>,
 ) {
   return {
     ownUserId: () => backend.user_id(),
@@ -155,6 +156,8 @@ function host(
     },
     subscribeToDevice: (types, sink) =>
       subscribe(async (active) => {
+        // The SDK starts its subscription before the call can accept media keys.
+        if (!(await keysReady) || !active()) return;
         const messages = await backend.take_messages();
         if (active())
           for (const event of JSON.parse(messages))
@@ -210,6 +213,10 @@ export async function joinRoomCall(
   let rtc: WasmRtcClient | undefined;
   let room: WasmRtcRoom | undefined;
   let call: WasmRtcCall | undefined;
+  let resolveKeysReady!: (ready: boolean) => void;
+  const keysReady = new Promise<boolean>((resolve) => {
+    resolveKeysReady = resolve;
+  });
   async function leave() {
     try {
       await call?.leave(undefined);
@@ -242,7 +249,7 @@ export async function joinRoomCall(
       Promise.resolve(sync).then(() => backend.sticky_events()),
     ]);
     signal.throwIfAborted();
-    rtc = createRtc(host(backend, { ...initial, sticky }, fail));
+    rtc = createRtc(host(backend, { ...initial, sticky }, fail, keysReady));
     room = await rtc.room(roomId, { format });
     if (
       format === "msc" &&
@@ -282,8 +289,10 @@ export async function joinRoomCall(
       }),
     );
     signal.throwIfAborted();
+    resolveKeysReady(true);
     return { call, format, encrypted: initial.encrypted, leave } as const;
   } catch (error) {
+    resolveKeysReady(false);
     await leave().catch((cleanupError: unknown) =>
       console.warn("Call cleanup failed", cleanupError),
     );
