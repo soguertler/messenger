@@ -180,7 +180,12 @@ export async function runCall({
         const sender = roster.get(peer.identity);
         const url =
           sender && peer === lk.remoteParticipants.get(peer.identity) && readSoundPacket(bytes);
-        if (sender && url) void board.play(sender, url).catch(() => undefined);
+        if (sender && url)
+          void board
+            .play(sender, url)
+            .catch((error: unknown) =>
+              console.error("Could not play received soundboard sound", error),
+            );
       });
       observe.addRoom(lk);
       lk.on(livekit.RoomEvent.TrackSubscribed, (track, publication, participant) => {
@@ -226,11 +231,13 @@ export async function runCall({
         signal.throwIfAborted();
         const bytes = soundPacket(sound);
         const publisher = transport.ownRoom?.localParticipant;
-        if (!publisher?.permissions?.canPublishData)
-          throw new Error("The call service has disabled soundboard messages.");
-        if (board) await board.resume();
-        await publisher.publishData(bytes, { reliable: true, topic: soundTopic });
-        await board?.play(client.userId, sound.url);
+        const playback = board?.resume().then(() => board.play(client.userId, sound.url));
+        const broadcast = async () => {
+          if (!publisher || publisher.permissions?.canPublishData === false)
+            throw new Error("The call service has disabled soundboard messages.");
+          await publisher.publishData(bytes, { reliable: true, topic: soundTopic });
+        };
+        await Promise.all([playback, broadcast()]);
       },
       setSoundVolume(userId, value) {
         board?.setVolume(userId, value);
