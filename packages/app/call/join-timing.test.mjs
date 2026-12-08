@@ -98,6 +98,35 @@ test("cancels the scheduled leave after hanging up", { timeout: 5000 }, async ()
 });
 
 test(
+  "legacy membership joins after a short wait and cancels a late delayed leave",
+  { timeout: 5000 },
+  async (t) => {
+    const reply = Promise.withResolvers();
+    const cancelled = Promise.withResolvers();
+    const events = [];
+    const { result } = join(async () => "unused", {
+      supports_sticky: async () => false,
+      async delay_state() {
+        events.push("schedule leave");
+        return reply.promise;
+      },
+      async send_state(_type, _key, content) {
+        if (Object.keys(JSON.parse(content)).length) events.push("join");
+        return "$member";
+      },
+      async update_delay(id, restart) {
+        if (!restart) cancelled.resolve(id);
+      },
+    });
+    const session = await result;
+    t.after(() => session.leave());
+    assert.deepEqual(events, ["schedule leave", "join"]);
+    reply.resolve("late");
+    assert.equal(await cancelled.promise, "late");
+  },
+);
+
+test(
   "keeps incoming media keys queued until call membership is ready",
   { timeout: 5000 },
   async (t) => {

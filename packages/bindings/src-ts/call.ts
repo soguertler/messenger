@@ -44,6 +44,29 @@ const slotTypes = ["m.rtc.slot", "org.matrix.msc4143.rtc.slot"];
 // TODO(MSC4196): switch the room-wide slot to "room" when peers migrate.
 const applicationSlot = "ROOM";
 const roomSlot = `m.call#${applicationSlot}`;
+const legacyLeaveSetupMs = 2000;
+
+async function scheduleLegacyLeave(backend: RtcBackend, schedule: Promise<string>) {
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      expired = true;
+      reject(new Error("Timed out scheduling the delayed call leave."));
+    }, legacyLeaveSetupMs);
+  });
+  try {
+    return await Promise.race([
+      schedule.then(async (id) => {
+        if (expired) await backend.update_delay(id, false).catch(() => undefined);
+        return id;
+      }),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // TODO(MSC4195): publish "m.livekit" once peers use the canonical transport name.
 function livekitTransport(value: unknown, type: "livekit" | "m.livekit") {
@@ -107,6 +130,7 @@ function host(
   initial: Awaited<ReturnType<typeof snapshot>> & { sticky: string },
   fail: (error: unknown) => void,
   keysReady: Promise<boolean>,
+  format: "msc" | "room_state",
 ) {
   return {
     ownUserId: () => backend.user_id(),
@@ -168,7 +192,7 @@ function host(
         JSON.parse(
           await measureCallPhase("discover-transport", () => backend.rtc_transports()),
         ) as unknown[]
-      ).map((value) => livekitTransport(value, "m.livekit")),
+      ).map((value) => livekitTransport(value, format === "msc" ? "m.livekit" : "livekit")),
     relations: async (_id, eventId, rel, type) =>
       JSON.parse(await backend.relations(eventId, rel, type)),
     sendStickyEvent: (_id, type, body, duration) =>
@@ -177,7 +201,7 @@ function host(
       ),
     sendDelayedStateEvent: (_id, type, key, body, delay) =>
       measureCallPhase("schedule-leave", () =>
-        backend.delay_state(type, key, JSON.stringify(body), delay),
+        scheduleLegacyLeave(backend, backend.delay_state(type, key, JSON.stringify(body), delay)),
       ),
     sendDelayedStickyEvent: (_id, type, body, duration, delay) =>
       measureCallPhase("schedule-leave", () =>
@@ -249,7 +273,7 @@ export async function joinRoomCall(
       Promise.resolve(sync).then(() => backend.sticky_events()),
     ]);
     signal.throwIfAborted();
-    rtc = createRtc(host(backend, { ...initial, sticky }, fail, keysReady));
+    rtc = createRtc(host(backend, { ...initial, sticky }, fail, keysReady, format));
     room = await rtc.room(roomId, { format });
     if (
       format === "msc" &&

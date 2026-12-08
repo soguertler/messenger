@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -15,6 +16,7 @@ use matrix_sdk::ruma::OwnedUserId;
 use matrix_sdk::ruma::api::client::delayed_events::DelayParameters;
 use matrix_sdk::ruma::api::client::delayed_events::delayed_state_event;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event;
+use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::AnyToDeviceEvent;
 use matrix_sdk::ruma::events::StateEventType;
@@ -54,13 +56,13 @@ pub struct CallBackend {
     handler: Mutex<Option<EventHandlerDropGuard>>,
     sticky_task: Mutex<Option<futures_util::future::AbortHandle>>,
     sticky_error: Arc<Mutex<Option<String>>>,
-    sticky_delay: Mutex<StickyDelay>,
+    scheduled_leave: Mutex<ScheduledLeave>,
 }
 
 #[derive(Default)]
-struct StickyDelay {
+struct ScheduledLeave {
     closed: bool,
-    id: Option<String>,
+    ids: HashSet<String>,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +146,7 @@ impl MatrixClient {
             messages,
             sticky_task: Mutex::default(),
             sticky_error: Arc::default(),
-            sticky_delay: Mutex::default(),
+            scheduled_leave: Mutex::default(),
             handler: Mutex::new(Some(self.client.event_handler_drop_guard(handle))),
         })
     }
@@ -153,17 +155,15 @@ impl MatrixClient {
 #[wasm_bindgen]
 impl CallBackend {
     pub fn close(&self) {
-        let id = {
-            let mut delay = self.sticky_delay.lock().unwrap();
+        let ids = {
+            let mut delay = self.scheduled_leave.lock().unwrap();
             delay.closed = true;
-            delay.id.take()
+            std::mem::take(&mut delay.ids)
         };
-        if let Some(id) = id {
+        for id in ids {
             let client = self.room.client();
             wasm_bindgen_futures::spawn_local(async move {
-                let _ = client
-                    .update_delayed_event(id, update_delayed_event::UpdateAction::Cancel, None)
-                    .await;
+                let _ = change_delayed_event(&client, &id, UpdateAction::Cancel).await;
             });
         }
         self.handler.lock().unwrap().take();
@@ -476,30 +476,31 @@ impl CallBackend {
     ) -> Result<String, JsValue> {
         let content = Raw::from_json_string(content.to_owned()).map_err(upstream)?;
         let delay = Duration::from_millis(delay.into());
-        match self
+        let id = match self
             .room
             .send_state_event_raw(ty, key, content.clone())
             .into_delayed(delay)
             .await
         {
-            Ok(response) => return Ok(response.delay_id),
-            Err(error) if error.client_api_error_kind() == Some(&ErrorKind::Unrecognized) => {}
+            Ok(response) => response.delay_id,
+            Err(error) if error.client_api_error_kind() == Some(&ErrorKind::Unrecognized) => {
+                let request = delayed_state_event::msc4140::Request::new_raw(
+                    self.room.room_id().to_owned(),
+                    key.to_owned(),
+                    StateEventType::from(ty),
+                    DelayParameters::Timeout { timeout: delay },
+                    content,
+                );
+                self.room
+                    .client()
+                    .send(request)
+                    .await
+                    .map_err(|error| delayed_event_error(error.into()))?
+                    .delay_id
+            }
             Err(error) => return Err(delayed_event_error(error)),
-        }
-        let request = delayed_state_event::msc4140::Request::new_raw(
-            self.room.room_id().to_owned(),
-            key.to_owned(),
-            StateEventType::from(ty),
-            DelayParameters::Timeout { timeout: delay },
-            content,
-        );
-        Ok(self
-            .room
-            .client()
-            .send(request)
-            .await
-            .map_err(|error| delayed_event_error(error.into()))?
-            .delay_id)
+        };
+        self.record_delayed_leave(id).await
     }
 
     pub async fn delay_sticky(
@@ -518,53 +519,19 @@ impl CallBackend {
             .await
             .map_err(delayed_event_error)?
             .delay_id;
-        {
-            let mut scheduled = self.sticky_delay.lock().unwrap();
-            if !scheduled.closed {
-                scheduled.id = Some(id.clone());
-                return Ok(id);
-            }
-        }
-        // The worker can close the call while the homeserver is scheduling.
-        let _ = self
-            .room
-            .client()
-            .update_delayed_event(id, update_delayed_event::UpdateAction::Cancel, None)
-            .await;
-        Err(JsError::new("Call backend is closed.").into())
+        self.record_delayed_leave(id).await
     }
 
     pub async fn update_delay(&self, id: &str, restart: bool) -> Result<(), JsValue> {
-        use update_delayed_event::UpdateAction;
-        let client = self.room.client();
         let action = if restart {
             UpdateAction::Restart
         } else {
             UpdateAction::Cancel
         };
-        match client
-            .update_delayed_event(id.to_owned(), action.clone(), None)
-            .await
-        {
-            Ok(_) => {
-                if !restart {
-                    let mut scheduled = self.sticky_delay.lock().unwrap();
-                    if scheduled.id.as_deref() == Some(id) {
-                        scheduled.id = None;
-                    }
-                }
-                return Ok(());
-            }
-            Err(error) if error.client_api_error_kind() == Some(&ErrorKind::Unrecognized) => {}
-            Err(error) => return Err(delayed_event_error(error)),
+        change_delayed_event(&self.room.client(), id, action).await?;
+        if !restart {
+            self.scheduled_leave.lock().unwrap().ids.remove(id);
         }
-        client
-            .send(update_delayed_event::msc4140_v1::Request::new(
-                id.to_owned(),
-                action,
-            ))
-            .await
-            .map_err(|error| delayed_event_error(error.into()))?;
         Ok(())
     }
     pub async fn openid(&self) -> Result<String, JsError> {
@@ -627,6 +594,44 @@ impl CallBackend {
             .collect::<Vec<_>>();
         Ok(json!(deliveries).to_string())
     }
+}
+
+impl CallBackend {
+    async fn record_delayed_leave(&self, id: String) -> Result<String, JsValue> {
+        {
+            let mut scheduled = self.scheduled_leave.lock().unwrap();
+            if !scheduled.closed {
+                scheduled.ids.insert(id.clone());
+                return Ok(id);
+            }
+        }
+        // The worker can close the call while the homeserver is scheduling.
+        let _ = change_delayed_event(&self.room.client(), &id, UpdateAction::Cancel).await;
+        Err(JsError::new("Call backend is closed.").into())
+    }
+}
+
+async fn change_delayed_event(
+    client: &Client,
+    id: &str,
+    action: UpdateAction,
+) -> Result<(), JsValue> {
+    match client
+        .update_delayed_event(id.to_owned(), action.clone(), None)
+        .await
+    {
+        Ok(_) => return Ok(()),
+        Err(error) if error.client_api_error_kind() == Some(&ErrorKind::Unrecognized) => {}
+        Err(error) => return Err(delayed_event_error(error)),
+    }
+    client
+        .send(update_delayed_event::msc4140_v1::Request::new(
+            id.to_owned(),
+            action,
+        ))
+        .await
+        .map_err(|error| delayed_event_error(error.into()))?;
+    Ok(())
 }
 
 fn call_event(event: &matrix_sdk::deserialized_responses::TimelineEvent) -> Option<Value> {
