@@ -1,0 +1,33 @@
+[package]
+name = "messenger-bindings"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+matrix-sdk = { git = "https://github.com/matrix-org/matrix-rust-sdk", rev = "bc1c5da3fbd63c4e9eaa8679bb60c36a8ec58c3b", default-features = false, features = [
+  "js",
+  "unstable-msc4354",
+  "e2e-encryption",
+  "indexeddb",
+  "experimental-widgets",
+  "markdown",
+  "experimental-send-custom-to-device",
+] }
+matrix-sdk-crypto = { git = "https://github.com/matrix-org/matrix-rust-sdk", rev = "bc1c5da3fbd63c4e9eaa8679bb60c36a8ec58c3b", default-features = false }
+matrix-rtc-wasm = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "52af3d1f4dc6af5c92ce5f8c64418fd97a8c4f57" }
+getrandom = { version = "0.3", features = ["wasm_js"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "macros"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--strip-debug"]
+
+[patch."https://github.com/element-hq/matrix-rust-rtc"]
+matrix-rtc-core = { path = "vendor/matrix-rtc-core" }

@@ -1,0 +1,25 @@
+@theme {
+  --color-background: var(--color-white);
+  --color-foreground: var(--color-slate-900);
+  --color-popover: var(--color-background);
+  --color-popover-foreground: var(--color-foreground);
+  --color-sidebar: var(--color-slate-50);
+  --color-primary: var(--color-teal-800);
+  --color-muted: var(--color-slate-100);
+  --color-accent: var(--color-teal-100);
+  --color-border: var(--color-slate-200);
+  --color-input: var(--color-slate-300);
+  --color-ring: var(--color-teal-600);
+  --color-secondary: var(--color-slate-100);
+  --color-destructive: var(--color-red-700);
+  --color-primary-foreground: var(--color-white);
+  --color-accent-foreground: var(--color-teal-950);
+  --color-muted-foreground: var(--color-slate-600);
+  --color-secondary-foreground: var(--color-slate-900);
+}
+
+@layer base {
+  *, ::before, ::after {
+    border-color: var(--color-border);
+  }
+}

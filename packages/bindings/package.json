@@ -1,0 +1,19 @@
+{
+  "name": "@messenger/bindings",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./pkg/messenger_bindings.d.ts",
+      "default": "./pkg/messenger_bindings.js"
+    },
+    "./client": "./src-ts/client.ts"
+  },
+  "scripts": {
+    "build": "wasm-pack build --target web --out-dir pkg --release"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  }
+}

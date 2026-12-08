@@ -1,0 +1,130 @@
+import { applyMessageEdits } from "@/lib/message-edits";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { MatrixClient } from "@/lib/matrix";
+import { initialTimelineHistory, useHistoryPagination } from "@/hooks/use-history-pagination";
+import { useMessageReactions } from "@/hooks/use-message-reactions";
+import { useOutgoingMessages } from "@/hooks/use-outgoing-messages";
+import { mergeEvents } from "@/lib/merge-events";
+import { failure } from "@/lib/matrix";
+import type { TimelineEvent } from "@/lib/types";
+
+function useTimelineEvents(events: TimelineEvent[], start: number) {
+  "use memo";
+  return {
+    visible: applyMessageEdits(events, start),
+    raw: events.slice(start),
+    encrypted: events.filter((event) => event.type === "m.room.encrypted"),
+  };
+}
+
+export function useRoomHistory(client: MatrixClient, roomId: string) {
+  const [history, setHistory] = useState(() => initialTimelineHistory({ events: [], older: null }));
+  const pagination = useHistoryPagination(client, roomId, history, setHistory);
+  const reactionControls = useMessageReactions(client, roomId, history.events, setHistory);
+  const timeline = useTimelineEvents(history.events, history.visibleStart);
+  const { localEvents, outgoing, eventKeys, store } = useOutgoingMessages(
+    client,
+    roomId,
+    history.events,
+  );
+  const newest = useRef(history.events.at(-1)?.event_id);
+  useEffect(() => {
+    newest.current = history.events.at(-1)?.event_id;
+  }, [history.events]);
+
+  const [readError, setReadError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let retry: ReturnType<typeof setTimeout>;
+
+    async function follow() {
+      try {
+        for await (const batch of client.timelineUpdates(roomId, signal)) {
+          if (batch) {
+            setHistory((current) => {
+              const events = mergeEvents(current.events, batch);
+              return { ...current, events };
+            });
+            continue;
+          }
+
+          if (!newest.current) {
+            const cached = await client.cachedHistory(roomId).catch(() => undefined);
+            if (signal.aborted) return;
+            if (cached) {
+              newest.current = cached.events.at(-1)?.event_id;
+              setHistory(initialTimelineHistory(cached));
+            }
+          }
+          const anchor = newest.current;
+          let page = await client.historyPage(roomId);
+          const seen = new Set<string>();
+          while (
+            !signal.aborted &&
+            anchor &&
+            page.older &&
+            !seen.has(page.older) &&
+            !page.events.some((event) => event.event_id === anchor)
+          ) {
+            seen.add(page.older);
+            const previous = await client.historyPage(roomId, page.older);
+            page = { events: mergeEvents(previous.events, page.events), older: previous.older };
+          }
+          if (signal.aborted) return;
+          newest.current = page.events.at(-1)?.event_id ?? anchor;
+          setHistory((current) => ({
+            ...current,
+            events: mergeEvents(current.events, page.events),
+            older: anchor ? current.older : page.older,
+          }));
+          setReadError("");
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        setReadError(failure(error));
+        retry = setTimeout(follow, 3000);
+      }
+    }
+    void follow();
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+    };
+  }, [client, roomId]);
+
+  const { encrypted } = timeline;
+  const retryDecryption = useEffectEvent(() => client.retryDecryption(roomId, encrypted));
+  const needsKeys = encrypted.length > 0;
+  useEffect(() => {
+    if (!needsKeys) return;
+    let active = true;
+    let delay = 3000;
+    let timer = setTimeout(attempt, delay);
+    async function attempt() {
+      const events = await retryDecryption().catch(() => []);
+      if (!active) return;
+      if (events.length) {
+        setHistory((current) => ({ ...current, events: mergeEvents(current.events, events) }));
+      }
+      delay = Math.min(delay * 2, 30000);
+      timer = setTimeout(attempt, delay);
+    }
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, roomId, needsKeys]);
+
+  return {
+    events: localEvents.length ? [...timeline.visible, ...localEvents] : timeline.visible,
+    rawEvents: localEvents.length ? [...timeline.raw, ...localEvents] : timeline.raw,
+    outgoing,
+    eventKeys,
+    sendMessage: (body: string, format: () => Promise<string | undefined>) =>
+      store.send(body, format),
+    ...reactionControls,
+    ...pagination,
+    error: readError,
+  };
+}

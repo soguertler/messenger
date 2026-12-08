@@ -1,0 +1,26 @@
+{
+  "name": "@messenger/shadcn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ui": "./src/ui/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "dependencies": {
+    "@base-ui/react": "catalog:",
+    "class-variance-authority": "catalog:",
+    "cn": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-resizable-panels": "catalog:"
+  },
+  "devDependencies": {
+    "@messenger/tsconfig": "workspace:^",
+    "@types/react": "catalog:",
+    "shadcn": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

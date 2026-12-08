@@ -1,0 +1,54 @@
+{
+  "name": "@messenger/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css",
+    "./tsconfig.json": "./tsconfig.json"
+  },
+  "scripts": {
+    "dev": "node call/prepare.mjs && vite",
+    "build": "node call/prepare.mjs && vite build",
+    "test:call-join-timing": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test call/join-timing.test.mjs",
+    "test:room-call": "node call/room-call.test.mjs",
+    "test:call-media": "node call/microphone.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "prepare:call": "node call/prepare.mjs"
+  },
+  "dependencies": {
+    "@messenger/bindings": "workspace:^",
+    "@messenger/shadcn": "workspace:^",
+    "@sapphi-red/web-noise-suppressor": "catalog:",
+    "@sqlite.org/sqlite-wasm": "catalog:",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "emojibase-data": "catalog:",
+    "linkifyjs": "catalog:",
+    "livekit-client": "catalog:",
+    "lucide-react": "catalog:",
+    "pretty-bytes": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-markdown": "catalog:",
+    "rehype-raw": "catalog:",
+    "rehype-sanitize": "catalog:"
+  },
+  "devDependencies": {
+    "@babel/core": "catalog:",
+    "@messenger/tsconfig": "workspace:^",
+    "@rolldown/plugin-babel": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@types/hast": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "babel-plugin-react-compiler": "catalog:",
+    "playwright-core": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

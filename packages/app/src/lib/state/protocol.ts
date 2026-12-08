@@ -1,0 +1,135 @@
+import type {
+  MatrixClient,
+  Room,
+  RoomInvite,
+  Credentials,
+  CallMethod,
+  PackKind,
+} from "@messenger/bindings/client";
+
+export const actions = [
+  "acceptInvite",
+  "addRoomWidget",
+  "createMediaPack",
+  "createRoom",
+  "createSpace",
+  "joinSpace",
+  "joinSpaceChild",
+  "setSpaceChild",
+  "deleteMediaPack",
+  "inviteMember",
+  "leaveRoom",
+  "removeMediaPackItem",
+  "removeReaction",
+  "removeRoomWidget",
+  "sendMessage",
+  "sendSticker",
+  "enableRoomMediaPacks",
+  "sendReaction",
+  "setAccountPresence",
+  "setGlobalMediaPack",
+  "setHistoryVisibility",
+  "setJoinRule",
+  "setRoomName",
+  "setRoomNotifications",
+  "setRoomPriority",
+  "setRoomTopic",
+  "setSoundIcon",
+  "startDirectMessage",
+  "uploadMediaPackItem",
+  "uploadRoomAvatar",
+] as const satisfies readonly (keyof MatrixClient)[];
+
+export type Action = (typeof actions)[number];
+
+// These endpoints do not record credentials, recovery keys or media reads in the outbox.
+export const reads = [
+  "accountPresence",
+  "accountProfile",
+  "attachment",
+  "attachmentPreview",
+  "formatMarkdown",
+  "globalMediaPacks",
+  "roomMediaPackSharing",
+  "history",
+  "historyPage",
+  "mediaPacks",
+  "memberAvatar",
+  "memberProfile",
+  "packMedia",
+  "publicSpaces",
+  "spaceHierarchy",
+  "requestOpenIdToken",
+  "retryDecryption",
+  "roomAvatar",
+  "roomMembers",
+  "roomWidgetAvatar",
+  "roomWidgetMediaHistory",
+  "roomWidgetUrl",
+  "roomSettings",
+  "roomWidgets",
+  "searchUsers",
+  "widgetAvatar",
+] as const satisfies readonly (keyof MatrixClient)[];
+
+export type RoomSnapshot = {
+  joinedRooms: Room[];
+  invites: RoomInvite[];
+  synced: boolean;
+  error: string;
+};
+
+export type WorkerRestoreStage = "matrix" | "rooms";
+
+export type Selection = {
+  room?: string | undefined;
+  space?: string | undefined;
+  panel?: "settings" | undefined;
+};
+
+export type PreferenceValue =
+  | string
+  | number
+  | boolean
+  | null
+  | PreferenceValue[]
+  | { [key: string]: PreferenceValue };
+
+export type LegacyBrowserState = {
+  pointer: string | null;
+  entries: [string, string][];
+  selection: Selection;
+};
+
+export const sessionChannel = "messenger.session.changed";
+export const emojiRecentsKey = "emoji-recents";
+export const widgetPermissionKey = (room: string, widget: string) =>
+  "widget-permission:" + JSON.stringify([room, widget]);
+
+export type Request =
+  | { type: "login"; credentials: Credentials; account: string }
+  | { type: "restore"; browser?: LegacyBrowserState }
+  | { type: "recover"; key: string }
+  | { type: "logout" }
+  | { type: "endSession" }
+  | { type: "purgePending" }
+  | { type: "emojiRecents"; record?: string }
+  | { type: "widgetPermission"; room: string; widget: string; url: string; allowed?: boolean }
+  | { type: "delete"; account: string }
+  | { type: "call"; method: (typeof reads)[number] | Action; args: unknown[] }
+  | { type: "preference"; key: string; value?: PreferenceValue }
+  | { type: "selection"; value?: Selection }
+  | { type: "setMediaPackOrder"; room: string; kind: PackKind; keys: string[] }
+  | { type: "cachedHistory"; room: string }
+  | { type: "timeline"; room: string; port: MessagePort }
+  | { type: "widget"; args: Parameters<MatrixClient["startRoomWidget"]>; port: MessagePort }
+  | { type: "openCall"; room: string; handle: string }
+  | { type: "callBackend"; handle: string; method: CallMethod; args: unknown[] }
+  | { type: "closeCall"; handle: string }
+  | { type: "cancel"; request: number };
+
+export type Response =
+  | { id: number; value: unknown }
+  | { id: number; error: string; errcode?: string; httpStatus?: number }
+  | { id: number; progress: WorkerRestoreStage }
+  | { rooms: RoomSnapshot };

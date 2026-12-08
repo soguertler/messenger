@@ -1,0 +1,211 @@
+import type { PackItem } from "@/lib/media-packs";
+import type { VideoControls, VideoSource } from "@/lib/call/session";
+import type { CallTile } from "@/lib/call/participants";
+import { callToneDuration, playCallTone } from "@/lib/call/tones";
+import { useEffect, useRef, useState } from "react";
+import { callStatsWindowMs, type CallConnectionSample } from "@/lib/call/connection-stats";
+import type { MatrixClient } from "@/lib/matrix";
+
+const service = import.meta.env["VITE_MATRIXRTC_AUTH_URL"] as string | undefined;
+export type CallState =
+  | { phase: "idle" }
+  | { phase: "connecting" }
+  | { phase: "connected"; encrypted: boolean; muted: boolean };
+export interface CallControls {
+  state: CallState;
+  tiles: readonly CallTile[];
+  members: readonly string[];
+  output: number;
+  mutedMembers: ReadonlySet<string>;
+  soundVolumes: Readonly<Record<string, number>>;
+  setMemberMuted: (userId: string, muted: boolean) => void;
+  playSound: (sound: PackItem) => Promise<void>;
+  setCallOutput: (volume: number) => void;
+  toggleCallOutput: () => void;
+  setSoundVolume: (userId: string, volume: number) => void;
+  toggleVideo: (source: VideoSource) => Promise<void>;
+  pendingVideo: VideoSource | undefined;
+  toggleCall: () => void;
+  toggleMute: () => void;
+}
+export function useRoomCall(client: MatrixClient, roomId: string) {
+  const [requested, setRequested] = useState(false);
+  const [state, setState] = useState<CallState>({ phase: "idle" });
+  const audioContext = useRef<AudioContext>(undefined);
+  const [members, setMembers] = useState<string[]>([]);
+  const [output, setOutput] = useState(1);
+  const audibleVolume = useRef(1);
+  const cueVolume = useRef(1);
+  const [mutedMembers, setMutedMembers] = useState<ReadonlySet<string>>(() => new Set());
+  const [soundVolumes, setSoundVolumes] = useState<Record<string, number>>({});
+  const audio = useRef<HTMLDivElement>(null);
+  const track = useRef<MediaStreamTrack | null>(null);
+  const controls = useRef<VideoControls | null>(null);
+  const [tiles, setTiles] = useState<CallTile[]>([]);
+  const [connectionStats, setConnectionStats] = useState<CallConnectionSample[]>([]);
+  const [pendingVideo, setPendingVideo] = useState<VideoSource>();
+  const changing = useRef(false);
+  const pending = useRef(Promise.resolve());
+  useEffect(() => {
+    const element = audio.current;
+    if (!requested || !element) return;
+    const context = audioContext.current;
+    cueVolume.current = 1;
+    let connected = false;
+    let previousMembers: Set<string> | undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    function fail(cause: unknown) {
+      if (signal.aborted) return;
+      controller.abort();
+      console.error("Call failed", cause);
+      setState({ phase: "idle" });
+      setRequested(false);
+    }
+    pending.current = pending.current
+      .then(async () => {
+        const { runCall } = await import("@/lib/call/session");
+        await runCall({
+          client,
+          roomId,
+          service,
+          element,
+          signal,
+          fail,
+          participants: setTiles,
+          members(next) {
+            if (signal.aborted) return;
+            const roster = new Set(next);
+            const previous = previousMembers;
+            if (connected && previous) {
+              if (next.some((id) => !previous.has(id)))
+                playCallTone(context, "join", cueVolume.current);
+              else if ([...previous].some((id) => !roster.has(id)))
+                playCallTone(context, "leave", cueVolume.current);
+            }
+            previousMembers = roster;
+            setMembers(next);
+          },
+          connectionStats(sample) {
+            setConnectionStats((previous) => [
+              ...previous.filter((entry) => sample.time - entry.time < callStatsWindowMs),
+              sample,
+            ]);
+          },
+          audioContext: context,
+          ready(mic, encrypted, video) {
+            if (signal.aborted) return;
+            if (!connected) playCallTone(context, "join", cueVolume.current);
+            connected = true;
+            controls.current = video;
+            track.current = mic;
+            setState({ phase: "connected", encrypted, muted: false });
+          },
+        });
+      })
+      .catch(fail);
+    return () => {
+      controller.abort();
+      if (context) {
+        const close = () => void context.close().catch(() => undefined);
+        if (connected && playCallTone(context, "leave", cueVolume.current))
+          setTimeout(close, callToneDuration * 1000 + 30);
+        else close();
+      }
+      controls.current = null;
+      changing.current = false;
+      track.current = null;
+    };
+  }, [client, roomId, requested]);
+  function resetCall() {
+    setMembers([]);
+    setOutput(1);
+    audibleVolume.current = 1;
+    setSoundVolumes({});
+    setMutedMembers(new Set());
+    setTiles([]);
+    setConnectionStats([]);
+    setPendingVideo(undefined);
+  }
+  function joinCall() {
+    try {
+      audioContext.current = typeof AudioContext === "function" ? new AudioContext() : undefined;
+      void audioContext.current?.resume().catch(() => undefined);
+    } catch {
+      audioContext.current = undefined;
+    }
+    resetCall();
+    setState({ phase: "connecting" });
+    setRequested(true);
+  }
+  function toggleCall() {
+    if (!requested) {
+      joinCall();
+      return;
+    }
+    resetCall();
+    setState({ phase: "idle" });
+    setRequested(false);
+  }
+  function toggleMute() {
+    if (state.phase !== "connected" || !track.current) return;
+    track.current.enabled = state.muted;
+    setState({ ...state, muted: !state.muted });
+  }
+  async function toggleVideo(source: VideoSource) {
+    const session = controls.current;
+    if (!session || changing.current) return;
+    changing.current = true;
+    setPendingVideo(source);
+    const enabled = tiles.some(
+      (tile) => tile.local && tile.screen === (source === "screen") && tile.video,
+    );
+    try {
+      await session.setEnabled(source, !enabled);
+    } catch (error) {
+      if (controls.current === session) console.error(`Could not change ${source} sharing`, error);
+    } finally {
+      if (controls.current === session) {
+        changing.current = false;
+        setPendingVideo(undefined);
+      }
+    }
+  }
+  function setCallOutput(value: number) {
+    cueVolume.current = value;
+    if (value > 0) audibleVolume.current = value;
+    controls.current?.setOutput(value);
+    setOutput(value);
+  }
+  const call: CallControls = {
+    state,
+    tiles,
+    members,
+    output,
+    soundVolumes,
+    mutedMembers,
+    setMemberMuted(userId: string, muted: boolean) {
+      controls.current?.setMemberMuted(userId, muted);
+      setMutedMembers((previous) => {
+        const next = new Set(previous);
+        if (muted) next.add(userId);
+        else next.delete(userId);
+        return next;
+      });
+    },
+    async playSound(sound: PackItem) {
+      await controls.current?.playSound(sound);
+    },
+    setCallOutput,
+    toggleCallOutput: () => setCallOutput(output === 0 ? audibleVolume.current : 0),
+    setSoundVolume(userId: string, value: number) {
+      controls.current?.setSoundVolume(userId, value);
+      setSoundVolumes((previous) => ({ ...previous, [userId]: value }));
+    },
+    toggleVideo,
+    pendingVideo,
+    toggleCall,
+    toggleMute,
+  };
+  return { call, connectionStats, audio, joinCall };
+}

@@ -1,0 +1,194 @@
+import { useMessengerSession } from "@/session-context";
+import { useState, useEffect, useSyncExternalStore, type ComponentType } from "react";
+import { Sidebar, type SidebarProps } from "@/components/default/sidebar";
+import { Room, type RoomProps } from "@/components/default/room";
+import { useRoomCall } from "@/hooks/use-room-call";
+import { SpaceHome, type SpaceHomeProps } from "@/components/default/space/home";
+import { workspaceRooms } from "@/lib/workspace-rooms";
+import type { Room as MatrixRoom } from "@/lib/types";
+
+export interface WorkspaceLocation {
+  room?: string | undefined;
+  space?: string | undefined;
+  panel?: "settings" | undefined;
+}
+
+export interface WorkspaceProps {
+  navigation?: {
+    location: WorkspaceLocation;
+    go: (location: WorkspaceLocation, replace?: boolean) => void;
+  };
+  sessionError?: string;
+  components?: {
+    Sidebar?: ComponentType<SidebarProps>;
+    Room?: ComponentType<RoomProps>;
+    SpaceHome?: ComponentType<SpaceHomeProps>;
+  };
+}
+export function Workspace({
+  sessionError = "",
+  navigation,
+  components: {
+    Sidebar: SidebarView = Sidebar,
+    Room: RoomView = Room,
+    SpaceHome: SpaceHomeView = SpaceHome,
+  } = {},
+}: WorkspaceProps) {
+  const { client } = useMessengerSession();
+  const {
+    joinedRooms,
+    invites,
+    synced,
+    error: roomError,
+  } = useSyncExternalStore(client.subscribeRooms, client.getRooms, client.getRooms);
+  const [localLocation, setLocalLocation] = useState<WorkspaceLocation>();
+  const location = navigation?.location ?? localLocation ?? {};
+  const go = navigation?.go ?? setLocalLocation;
+  const [pendingOpen, setPendingOpen] = useState<{ id: string; parentId?: string }>();
+  const parentOf = (id: string) =>
+    joinedRooms.find((room) => room.isSpace && room.children.includes(id))?.id;
+  const spaceId = location.space ?? (location.room && parentOf(location.room)) ?? "";
+  const { rooms, spaces, activeVideoSpaces, root, space, subspaces, resolveSelection } =
+    workspaceRooms(joinedRooms, spaceId);
+  const spaceHome = !!space && !location.room;
+  const selectedId = spaceHome ? "" : resolveSelection(location.room ?? "");
+  function selectRoom(id: string) {
+    go({ space: space?.id, room: id });
+    const target = rooms.find((item) => item.id === id);
+    if (target?.isVideo) joinCallRoom(target);
+  }
+  function selectSpace(id: string) {
+    go({ space: id || undefined });
+  }
+  function openWhenJoined(id: string) {
+    setPendingOpen({ id });
+  }
+
+  useEffect(() => {
+    if (navigation) return;
+    let active = true;
+    void client
+      .selection()
+      .catch(() => undefined)
+      .then((value) => {
+        if (active) setLocalLocation((current) => current ?? value ?? {});
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, navigation]);
+
+  useEffect(() => {
+    if (navigation || !localLocation) return;
+    void client.selection(localLocation).catch(() => undefined);
+  }, [client, localLocation, navigation]);
+
+  useEffect(() => {
+    if (pendingOpen) {
+      const { id, parentId } = pendingOpen;
+      const created = joinedRooms.find((room) => room.id === id);
+      if (parentId && !joinedRooms.find((room) => room.id === parentId)?.children.includes(id))
+        return;
+      if (created) {
+        const target = created.isSpace
+          ? { space: created.id }
+          : {
+              space:
+                parentId ??
+                (space?.children.includes(created.id) ? space.id : parentOf(created.id)),
+              room: created.id,
+            };
+        if (location.space === target.space && location.room === target.room && !location.panel)
+          setPendingOpen(undefined);
+        else go(target);
+      }
+      return;
+    }
+    if (!synced || (!navigation && !localLocation)) return;
+    const roomId = selectedId || undefined;
+    const panel = roomId && roomId === location.room ? location.panel : undefined;
+    if (location.space !== space?.id || location.room !== roomId || panel !== location.panel)
+      go({ space: space?.id, room: roomId, panel }, true);
+  }, [
+    pendingOpen,
+    joinedRooms,
+    go,
+    synced,
+    selectedId,
+    space,
+    location,
+    navigation,
+    localLocation,
+  ]);
+
+  const room = rooms.find((room) => room.id === selectedId);
+  const [callRoom, setCallRoom] = useState<MatrixRoom>();
+  const { audio, call, connectionStats, joinCall } = useRoomCall(client, callRoom?.id ?? "");
+  const activeCall = call.state.phase !== "idle";
+  const callInRoom = !!room && room.id === callRoom?.id;
+  function joinCallRoom(target: MatrixRoom) {
+    if (activeCall && target.id === callRoom?.id) return;
+    setCallRoom(target);
+    joinCall();
+  }
+  const error = sessionError || roomError;
+
+  return (
+    <>
+      <SidebarView
+        spaceNavigation={{ spaces, activeVideoSpaces, root, space, subspaces, selectSpace }}
+        joinedSpaceIds={joinedRooms.filter((room) => room.isSpace).map((room) => room.id)}
+        onSpaceAdded={openWhenJoined}
+        footer={{
+          call,
+          connectionStats,
+          room: callRoom,
+          spaceName:
+            callRoom &&
+            joinedRooms.find((entry) => entry.isSpace && entry.children.includes(callRoom.id))
+              ?.name,
+          openCallRoom: () => {
+            if (callRoom) go({ room: callRoom.id, space: parentOf(callRoom.id) });
+          },
+        }}
+        onCreated={openWhenJoined}
+        invites={invites}
+        rooms={rooms}
+        selectedId={selectedId}
+        select={selectRoom}
+      />
+      {spaceHome && space ? (
+        <SpaceHomeView
+          key={space.id}
+          space={space}
+          joined={joinedRooms}
+          invitedIds={invites.map((invite) => invite.id)}
+          onOpen={(id, isSpace) => (isSpace ? selectSpace(id) : selectRoom(id))}
+          onJoined={openWhenJoined}
+          onCreated={(id) => setPendingOpen({ id, parentId: space.id })}
+        />
+      ) : (
+        <RoomView
+          emptyMessage={space ? "No joined rooms in this space" : "No rooms outside spaces"}
+          settingsOpen={location.panel === "settings"}
+          onSettingsChange={(open) =>
+            go({ room: selectedId, space: space?.id, panel: open ? "settings" : undefined })
+          }
+          room={room}
+          call={{
+            state: callInRoom ? call.state : { phase: "idle" },
+            available: callInRoom || !activeCall,
+            toggleCall: callInRoom
+              ? call.toggleCall
+              : () => {
+                  if (room && !activeCall) joinCallRoom(room);
+                },
+            ...(callInRoom && { controls: call, toggleMute: call.toggleMute }),
+          }}
+          error={error}
+        />
+      )}
+      <div ref={audio} hidden />
+    </>
+  );
+}

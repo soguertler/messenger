@@ -1,0 +1,30 @@
+{
+  "name": "@messenger/poryzwatch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.mjs",
+    "test:browser": "pnpm build && node --test test/*.browser.mjs"
+  },
+  "dependencies": {
+    "@matrix-widget-toolkit/api": "catalog:",
+    "lucide-react": "catalog:",
+    "matrix-widget-api": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@messenger/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "playwright-core": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

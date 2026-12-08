@@ -1,0 +1,7 @@
+[toolchain]
+channel = "nightly-2026-04-01"
+profile = "default"
+
+components = ["rust-src", "rust-analyzer", "clippy", "rustfmt", "llvm-tools", "rust-docs"]
+
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "wasm32-unknown-unknown"]
