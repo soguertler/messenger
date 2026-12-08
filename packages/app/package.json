@@ -14,6 +14,7 @@
     "test:call-join-timing": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test call/join-timing.test.mjs",
     "test:room-call": "node call/room-call.test.mjs",
     "test:call-media": "node call/microphone.test.mjs",
+    "test:call-soundboard": "node call/soundboard.test.mjs",
     "typecheck": "tsc --noEmit",
     "prepare:call": "node call/prepare.mjs"
   },

@@ -48,3 +48,6 @@ catalog:
 
 minimumReleaseAgeExclude:
   - lucide-react@1.75.0
+
+patchedDependencies:
+  livekit-client@2.22.1: patches/livekit-client@2.22.1.patch

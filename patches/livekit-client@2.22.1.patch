@@ -1,0 +1,46 @@
+diff --git a/dist/livekit-client.esm.mjs b/dist/livekit-client.esm.mjs
+index ae92176930be3c01c2ce421bf8c47c40d342cb9a..b559a2591327388ea2de50496870a423270fcf35 100644
+--- a/dist/livekit-client.esm.mjs
++++ b/dist/livekit-client.esm.mjs
+@@ -24123,7 +24123,7 @@ class RTCEngine extends eventsExports.EventEmitter {
+             // compatibility
+             applyUserDataCompat(newDp, newDp.value.value);
+           }
+-          this.emit(EngineEvent.DataPacketReceived, newDp, dp.value.value.encryptionType);
++          this.emit(EngineEvent.DataPacketReceived, newDp, dp.value.value.encryptionType || Encryption_Type.GCM);
+         } else {
+           if (((_e = dp.value) === null || _e === void 0 ? void 0 : _e.case) === 'user') {
+             // compatibility
+@@ -25282,6 +25282,7 @@ class RTCEngine extends eventsExports.EventEmitter {
+           packet.value = {
+             case: 'encryptedPacket',
+             value: new EncryptedPacket({
++              encryptionType: Encryption_Type.GCM,
+               encryptedValue: encryptedData.payload,
+               iv: encryptedData.iv,
+               keyIndex: encryptedData.keyIndex
+diff --git a/src/room/RTCEngine.ts b/src/room/RTCEngine.ts
+index e8bd78f39e71cd5e7f8563649fbafa63ddbf0455..08592e7bbd61601ea39cd2e9344204f8c19b5e0c 100644
+--- a/src/room/RTCEngine.ts
++++ b/src/room/RTCEngine.ts
+@@ -934,7 +934,11 @@ export default class RTCEngine extends (EventEmitter as new () => TypedEventEmit
+           // compatibility
+           applyUserDataCompat(newDp, newDp.value.value);
+         }
+-        this.emit(EngineEvent.DataPacketReceived, newDp, dp.value.value.encryptionType);
++        this.emit(
++          EngineEvent.DataPacketReceived,
++          newDp,
++          dp.value.value.encryptionType || Encryption_Type.GCM,
++        );
+       } else {
+         if (dp.value?.case === 'user') {
+           // compatibility
+@@ -1582,6 +1586,7 @@ export default class RTCEngine extends (EventEmitter as new () => TypedEventEmit
+         packet.value = {
+           case: 'encryptedPacket',
+           value: new EncryptedPacket({
++            encryptionType: Encryption_Type.GCM,
+             encryptedValue: encryptedData.payload,
+             iv: encryptedData.iv,
+             keyIndex: encryptedData.keyIndex,
