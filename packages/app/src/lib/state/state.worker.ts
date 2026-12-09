@@ -2,9 +2,11 @@ import { callMethods, MatrixClient, type HistoryPage } from "@messenger/bindings
 import {
   appendHistory,
   readHistory,
+  readCachedMessageContext,
   readOlderHistory,
   readRooms,
   saveHistory,
+  searchCachedMessages,
   saveOlderHistory,
   saveRooms,
 } from "./cache";
@@ -348,6 +350,16 @@ async function receive(id: number, request: Request) {
       return writeState(client.store, mediaPackOrderKey(request.room, request.kind), request.keys);
     case "setSoundOrder":
       return writeState(client.store, soundOrderKey(request.room, request.pack), request.keys);
+    case "messageContext":
+      try {
+        return await client.messageContext(request.room, request.event);
+      } catch (error) {
+        const cached = await readCachedMessageContext(client.store, request.room, request.event);
+        if (!cached) throw error;
+        return cached;
+      }
+    case "searchMessages":
+      return searchCachedMessages(client.store, request.query);
     case "cachedHistory":
       return (await readHistory(client.store, request.room)) ?? client.cachedHistory(request.room);
     case "markRead":

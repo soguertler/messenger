@@ -303,6 +303,25 @@ export class MatrixClient {
     }
   }
 
+  async searchRoomMessages(query: string) {
+    return eventSchema
+      .extend({ room_id: z.string() })
+      .array()
+      .parse(JSON.parse(await this.raw.search_room_messages(query)));
+  }
+
+  async messageContext(room: string, event: string) {
+    return historySchema
+      .extend({ newer: z.string().nullable() })
+      .parse(JSON.parse(await this.raw.message_context(room, event)));
+  }
+
+  async newerHistory(room: string, from: string) {
+    return z
+      .object({ events, newer: z.string().nullable() })
+      .parse(JSON.parse(await this.raw.newer_history(room, from)));
+  }
+
   async historyPage(roomId: string, from?: string): Promise<HistoryPage> {
     return historySchema.parse(JSON.parse(await this.raw.history_page(roomId, from)));
   }

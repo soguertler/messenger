@@ -1,5 +1,6 @@
 import {
   useRef,
+  useEffect,
   useLayoutEffect,
   Fragment,
   type ComponentType,
@@ -47,6 +48,7 @@ export interface EventItemProps {
   toggleReaction?: ((eventId: string, key: string) => Promise<void>) | undefined;
   outgoing?: OutgoingStatus | undefined;
   readIndicator?: ReactNode;
+  searchTarget?: boolean;
   eventKey?: string | undefined;
   avatarComponents?: SenderProps["components"] & { Sender?: ComponentType<SenderProps> };
 }
@@ -65,10 +67,17 @@ export interface TimelineProps {
   eventKeys?: ReadonlyMap<string, string> | undefined;
   readReceipts?: Readonly<Record<string, string>>;
   readEventId?: string | undefined;
+  targetEvent?: string | undefined;
+  targetRevision?: number | undefined;
   markRead?: (event: string) => Promise<void>;
+  keepPositionAtBottom?: boolean;
+  hasNewer?: boolean;
+  loadingNewer?: boolean;
+  newerError?: string | undefined;
+  loadNewer?: () => void;
   hasOlder?: boolean;
   loadingOlder?: boolean;
-  olderError?: string;
+  olderError?: string | undefined;
   loadOlder?: () => void;
   components?: {
     ReadIndicator?: ComponentType<ReadIndicatorProps>;
@@ -157,8 +166,63 @@ function groupReaders(
 }
 
 export function Timeline(props: TimelineProps) {
-  const { events, components = {}, olderError, loadOlder } = props;
+  const {
+    events,
+    components = {},
+    olderError,
+    loadOlder,
+    hasNewer,
+    loadingNewer,
+    newerError,
+    loadNewer,
+  } = props;
+  const bottom = useRef<HTMLDivElement>(null);
   const { viewport, list, top, onScroll } = useTimelineScroll(props);
+  useEffect(() => {
+    const view = viewport.current;
+    const sentinel = bottom.current;
+    if (!view || !sentinel || !hasNewer || loadingNewer || newerError || !loadNewer) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (view.clientHeight && entries.some((entry) => entry.isIntersecting)) loadNewer();
+      },
+      { root: view, rootMargin: "0px 0px 80px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [viewport, hasNewer, loadingNewer, newerError, loadNewer]);
+  const jumped = useRef<{ event: string; revision: number | undefined }>(undefined);
+  useLayoutEffect(() => {
+    const target = props.targetEvent;
+    if (!target) {
+      jumped.current = undefined;
+      return;
+    }
+    const view = viewport.current;
+    const revision = props.targetRevision;
+    if (!view || (jumped.current?.event === target && jumped.current.revision === revision)) return;
+    const id = CSS.escape(target);
+    const message =
+      view.querySelector<HTMLElement>(`[data-message-id="${id}"]`) ??
+      view.querySelector<HTMLElement>(`[data-event-id="${id}"]`);
+    if (!message) return;
+    const center = () => {
+      if (!view.clientHeight) return false;
+      jumped.current = { event: target, revision };
+      view.scrollTop +=
+        message.getBoundingClientRect().top -
+        view.getBoundingClientRect().top -
+        (view.clientHeight - message.clientHeight) / 2;
+      onScroll();
+      return true;
+    };
+    if (center()) return;
+    const resize = new ResizeObserver(() => {
+      if (center()) resize.disconnect();
+    });
+    resize.observe(view);
+    return () => resize.disconnect();
+  }, [props.targetEvent, props.targetRevision, events, viewport, onScroll]);
   useMarkTimelineRead(viewport, props.readEventId, props.markRead);
   const { Button } = useMessengerComponents();
   const { DateSeparator: Separator = DateSeparator, Fallback } = components;
@@ -212,11 +276,27 @@ export function Timeline(props: TimelineProps) {
                   outgoing={props.outgoing}
                   eventKeys={props.eventKeys}
                   readers={readers}
+                  targetEvent={props.targetEvent}
                 />
               </Fragment>
             );
           })}
         </ol>
+        {hasNewer && (
+          <div
+            ref={bottom}
+            className="flex items-center justify-center gap-2 p-2 text-sm text-muted-foreground"
+          >
+            {newerError && <span role="status">{newerError}</span>}
+            <Button variant="ghost" disabled={loadingNewer} onClick={loadNewer}>
+              {loadingNewer
+                ? "Loading newer messages…"
+                : newerError
+                  ? "Retry"
+                  : "Load newer messages"}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

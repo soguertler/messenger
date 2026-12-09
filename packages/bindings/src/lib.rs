@@ -47,7 +47,13 @@ impl HistoryPage {
     }
 
     async fn for_display(self, room: &matrix_sdk::Room) -> Result<String, JsError> {
-        let events = join_all(self.events.into_iter().map(|event| async move {
+        let older = self.older.clone();
+        let events = self.display_events(room).await;
+        Ok(json!({"events":events,"older":older}).to_string())
+    }
+
+    async fn display_events(self, room: &matrix_sdk::Room) -> Vec<Raw<AnySyncTimelineEvent>> {
+        join_all(self.events.into_iter().map(|event| async move {
             if matches!(event.get_field::<String>("type"), Ok(Some(t)) if t == "m.room.encrypted")
                 && let Ok(decrypted) = room.decrypt_event(event.cast_ref_unchecked(), None).await
             {
@@ -55,8 +61,7 @@ impl HistoryPage {
             }
             event.cast::<AnySyncTimelineEvent>()
         }))
-        .await;
-        Ok(json!({"events":events,"older":self.older}).to_string())
+        .await
     }
 }
 
@@ -369,6 +374,100 @@ impl MatrixClient {
             .await
             .map_err(upstream)?;
         Ok(json!({"results":response.results,"limited":response.limited}).to_string())
+    }
+
+    pub async fn search_room_messages(&self, query: String) -> Result<String, JsError> {
+        use matrix_sdk::ruma::api::client::search::search_events::v3::Categories;
+        use matrix_sdk::ruma::api::client::search::search_events::v3::Criteria;
+        use matrix_sdk::ruma::api::client::search::search_events::v3::OrderBy;
+        use matrix_sdk::ruma::api::client::search::search_events::v3::Request;
+        use matrix_sdk::ruma::api::client::search::search_events::v3::SearchKeys;
+        let query = query.trim().chars().take(120).collect::<String>();
+        if query.chars().count() < 2 {
+            return Ok("[]".into());
+        }
+        let rooms: Vec<_> = self
+            .client
+            .joined_rooms()
+            .into_iter()
+            .filter(|room| {
+                matches!(
+                    room.encryption_state(),
+                    matrix_sdk::EncryptionState::NotEncrypted
+                )
+            })
+            .map(|room| room.room_id().to_owned())
+            .collect();
+        if rooms.is_empty() {
+            return Ok("[]".into());
+        }
+        // Keep a hyphenated word intact in homeserver full-text query syntax.
+        let query = if query.contains('-') && !query.contains('"') {
+            format!("\"{query}\"")
+        } else {
+            query
+        };
+        let mut criteria = Criteria::new(query);
+        criteria.keys = Some(vec![SearchKeys::ContentBody]);
+        criteria.filter.rooms = Some(rooms.clone());
+        criteria.filter.types = Some(vec!["m.room.message".into(), "m.sticker".into()]);
+        criteria.filter.limit = Some(30u32.into());
+        criteria.order_by = Some(OrderBy::Rank);
+        let mut categories = Categories::new();
+        categories.room_events = Some(criteria);
+        let response = self
+            .client
+            .send(Request::new(categories))
+            .await
+            .map_err(upstream)?;
+        let events: Vec<_> = response.search_categories.room_events.results.into_iter()
+            .filter_map(|hit| hit.result)
+            .filter(|event| matches!(event.get_field::<OwnedRoomId>("room_id"), Ok(Some(id)) if rooms.contains(&id)))
+            .collect();
+        serde_json::to_string(&events).map_err(upstream)
+    }
+
+    pub async fn message_context(&self, id: &str, event: &str) -> Result<String, JsError> {
+        use matrix_sdk::ruma::EventId;
+        use matrix_sdk::ruma::api::client::context::get_context::v3::Request;
+        let room = self.room(id)?;
+        let mut request = Request::new(
+            room.room_id().to_owned(),
+            EventId::parse(event).map_err(upstream)?,
+        );
+        request.limit = 24u32.into();
+        let response = self.client.send(request).await.map_err(upstream)?;
+        let page = HistoryPage {
+            events: response
+                .events_before
+                .into_iter()
+                .rev()
+                .chain(response.event)
+                .chain(response.events_after)
+                .collect(),
+            older: response.start,
+        };
+        let older = page.older.clone();
+        let events = page.display_events(&room).await;
+        Ok(json!({"events":events,"older":older,"newer":response.end}).to_string())
+    }
+
+    pub async fn newer_history(&self, id: &str, from: String) -> Result<String, JsError> {
+        let room = self.room(id)?;
+        let mut request = get_message_events::v3::Request::new(
+            room.room_id().to_owned(),
+            MessagesOptions::forward().dir,
+        );
+        request.from = Some(from);
+        request.limit = 50u32.into();
+        let response = self.client.send(request).await.map_err(upstream)?;
+        let events = HistoryPage {
+            events: response.chunk,
+            older: None,
+        }
+        .display_events(&room)
+        .await;
+        Ok(json!({"events":events,"newer":response.end}).to_string())
     }
 
     pub async fn history(&self, id: &str) -> Result<String, JsError> {

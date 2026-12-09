@@ -1,3 +1,4 @@
+import { useSearchTimeline } from "@/hooks/use-search-timeline";
 import { applyMessageEdits } from "@/lib/message-edits";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { MatrixClient } from "@/lib/matrix";
@@ -17,11 +18,18 @@ function useTimelineEvents(events: TimelineEvent[], start: number) {
   };
 }
 
-export function useRoomHistory(client: MatrixClient, roomId: string) {
+export function useRoomHistory(client: MatrixClient, roomId: string, targetEvent?: string) {
   const [history, setHistory] = useState(() => initialTimelineHistory({ events: [], older: null }));
-  const pagination = useHistoryPagination(client, roomId, history, setHistory);
   const reactionControls = useMessageReactions(client, roomId, history.events, setHistory);
-  const timeline = useTimelineEvents(history.events, history.visibleStart);
+  const targetIndex = targetEvent
+    ? history.events.findIndex((event) => event.event_id === targetEvent)
+    : -1;
+  const visibleStart =
+    targetIndex >= 0
+      ? Math.min(history.visibleStart, Math.max(0, targetIndex - 8))
+      : history.visibleStart;
+  const timeline = useTimelineEvents(history.events, visibleStart);
+  const pagination = useHistoryPagination(client, roomId, { ...history, visibleStart }, setHistory);
   const { localEvents, outgoing, eventKeys, store } = useOutgoingMessages(
     client,
     roomId,
@@ -66,7 +74,9 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
 
     async function follow() {
       try {
-        for await (const batch of client.timelineUpdates(roomId, signal)) {
+        for await (const batch of client.timelineUpdates(roomId, signal, () => {
+          if (!signal.aborted) setReceiptRevision((revision) => revision + 1);
+        })) {
           if (batch) {
             setHistory((current) => {
               const events = mergeEvents(current.events, batch);
@@ -80,7 +90,9 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
             if (signal.aborted) return;
             if (cached) {
               newest.current = cached.events.at(-1)?.event_id;
-              setHistory(initialTimelineHistory(cached));
+              setHistory((current) =>
+                current.events.length ? current : initialTimelineHistory(cached),
+              );
             }
           }
           const anchor = newest.current;
@@ -121,6 +133,21 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
     };
   }, [client, roomId]);
 
+  useEffect(() => {
+    if (targetIndex < 0 || visibleStart === history.visibleStart) return;
+    setHistory((current) => ({
+      ...current,
+      visibleStart: Math.min(current.visibleStart, visibleStart),
+    }));
+  }, [history.visibleStart, targetIndex, visibleStart]);
+
+  const targetContext = useSearchTimeline(
+    client,
+    roomId,
+    targetIndex < 0 ? targetEvent : undefined,
+    history.events,
+  );
+
   const { encrypted } = timeline;
   const retryDecryption = useEffectEvent(() => client.retryDecryption(roomId, encrypted));
   const needsKeys = encrypted.length > 0;
@@ -150,7 +177,9 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
     outgoing,
     eventKeys,
     readReceipts,
-    readEventId: live ? latestEventId : undefined,
+    targetContext,
+    targetLoading: !!targetEvent && targetIndex < 0 && !targetContext,
+    readEventId: live && (!targetEvent || targetIndex >= 0) ? latestEventId : undefined,
     sendMessage: (body: string, format: () => Promise<string | undefined>) =>
       store.send(body, format),
     ...reactionControls,

@@ -54,6 +54,7 @@ export function MessageEvent({
           toggleReaction={item.toggleReaction}
           outgoing={item.outgoing}
           readIndicator={item.readIndicator}
+          searchTarget={item.searchTarget ?? false}
           components={components}
         />
       ))}
@@ -67,6 +68,7 @@ const MessageRow = memo(function MessageRow({
   toggleReaction,
   outgoing,
   readIndicator,
+  searchTarget,
   components: {
     MessageActions: Actions = MessageActions,
     Reactions: ReactionsView = Reactions,
@@ -75,7 +77,7 @@ const MessageRow = memo(function MessageRow({
   } = {},
 }: Pick<
   EventItemProps,
-  "event" | "reactions" | "toggleReaction" | "outgoing" | "readIndicator"
+  "event" | "reactions" | "toggleReaction" | "outgoing" | "readIndicator" | "searchTarget"
 > &
   Pick<MessageEventProps, "components">) {
   const { Button } = useMessengerComponents();
@@ -99,6 +101,7 @@ const MessageRow = memo(function MessageRow({
       onFocus={() => setShowActions(true)}
       onPointerEnter={() => setShowActions(true)}
       data-message-id={event.event_id}
+      data-search-target={searchTarget ? "" : undefined}
       className="message-row relative min-w-0 rounded-md ps-9"
     >
       {!outgoing && (showActions || Actions !== MessageActions) && (

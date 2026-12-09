@@ -55,6 +55,8 @@ export const reads = [
   "roomMediaPackSharing",
   "history",
   "historyPage",
+  "newerHistory",
+  "searchRoomMessages",
   "mediaPacks",
   "memberAvatar",
   "memberProfile",
@@ -124,6 +126,15 @@ export interface WidgetPermissions {
   rtc: boolean;
 }
 
+export interface CachedMessageMatch {
+  roomId: string;
+  eventId: string;
+  timestamp: number;
+  before: string;
+  match: string;
+  after: string;
+}
+
 export type Request =
   | { type: "login"; credentials: Credentials; account: string }
   | { type: "restore"; browser?: LegacyBrowserState }
@@ -145,6 +156,8 @@ export type Request =
   | { type: "selection"; value?: Selection }
   | { type: "setMediaPackOrder"; room: string; kind: PackKind; keys: string[] }
   | { type: "setSoundOrder"; room: string; pack: string; keys: string[] }
+  | { type: "messageContext"; room: string; event: string }
+  | { type: "searchMessages"; query: string }
   | { type: "cachedHistory"; room: string }
   | { type: "markRead"; room: string; event: string }
   | { type: "timeline"; room: string; port: MessagePort }

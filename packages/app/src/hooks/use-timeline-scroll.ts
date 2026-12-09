@@ -3,7 +3,10 @@ import type { TimelineProps } from "@/components/default/room/timeline";
 
 const bottomThreshold = 4;
 
-type ScrollProps = Pick<TimelineProps, "hasOlder" | "loadingOlder" | "olderError" | "loadOlder">;
+type ScrollProps = Pick<
+  TimelineProps,
+  "hasOlder" | "loadingOlder" | "olderError" | "loadOlder" | "keepPositionAtBottom"
+>;
 
 function firstVisible(rows: HTMLCollection, top: number) {
   let low = 0;
@@ -30,7 +33,13 @@ function readingAnchor(view: HTMLElement, list: HTMLElement) {
   return { element, selector, offset: element.getBoundingClientRect().top - top + view.scrollTop };
 }
 
-export function useTimelineScroll({ hasOlder, loadingOlder, olderError, loadOlder }: ScrollProps) {
+export function useTimelineScroll({
+  hasOlder,
+  loadingOlder,
+  olderError,
+  loadOlder,
+  keepPositionAtBottom,
+}: ScrollProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -121,7 +130,7 @@ export function useTimelineScroll({ hasOlder, loadingOlder, olderError, loadOlde
     const view = viewport.current;
     if (!view || !list.current || !view.clientHeight) return;
     if (!following.current && view.scrollTop <= -bottomThreshold) preservePosition();
-    const atBottom = view.scrollTop > -bottomThreshold;
+    const atBottom = !keepPositionAtBottom && view.scrollTop > -bottomThreshold;
     if (atBottom !== following.current) {
       following.current = atBottom;
       setReading(!atBottom);

@@ -282,3 +282,9 @@ h2 {
 [data-slot="avatar"] > :is([data-slot="avatar-image"], [data-slot="avatar-fallback"]) {
   border-radius: 0;
 }
+
+.timeline [data-search-target] {
+  background: var(--color-accent);
+  outline: 1px solid var(--color-ring);
+  outline-offset: -1px;
+}

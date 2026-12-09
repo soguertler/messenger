@@ -27,6 +27,9 @@ export const Route = createFileRoute("/")({
   validateSearch: (search): WorkspaceLocation => ({
     room: (typeof search["room"] === "string" && search["room"]) || undefined,
     space: (typeof search["space"] === "string" && search["space"]) || undefined,
+    event:
+      (typeof search["event"] === "string" && search["event"].startsWith("$") && search["event"]) ||
+      undefined,
     panel: search["panel"] === "settings" ? "settings" : undefined,
   }),
   component: () => (

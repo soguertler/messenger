@@ -1,3 +1,6 @@
+import { applyMessageEdits } from "@/lib/message-edits";
+import { messageSearchTerm, messageSnippet } from "@/lib/message-search";
+import type { CachedMessageMatch } from "./protocol";
 import type { HistoryPage, Room, RoomInvite, TimelineEvent } from "@messenger/bindings/client";
 import type { Database } from "@sqlite.org/sqlite-wasm";
 import { eventRows, inviteRows, roomRows } from "./cache-schema";
@@ -219,6 +222,65 @@ export function readHistory(account: string, room: string): Promise<HistoryPage 
   return withDatabase((database) => {
     const page = latestHistory(database, account, room);
     return page ? extendHistory(database, account, room, page) : undefined;
+  });
+}
+
+function cachedMessagePages(database: Database, account: string, room: string) {
+  const pages = database
+    .selectObjects(
+      `SELECT page FROM timeline_cursor_pages WHERE account = ? AND room_id = ? AND fetched >= ?
+     ORDER BY fetched, rowid`,
+      [account, room, Date.now() - cursorLifetime],
+    )
+    .map((row) => JSON.parse(row["page"] as string) as HistoryPage);
+  const latest = latestHistory(database, account, room);
+  if (latest) pages.push(latest);
+  return pages;
+}
+
+function editedCachedEvents(pages: HistoryPage[]) {
+  const byId = new Map<string, TimelineEvent>();
+  for (const page of pages) for (const event of page.events) byId.set(event.event_id, event);
+  return applyMessageEdits([...byId.values()]);
+}
+
+export function searchCachedMessages(account: string, query: string) {
+  const needle = messageSearchTerm(query).slice(0, 120);
+  if (needle.length < 2) return Promise.resolve([]);
+  return withDatabase((database) => {
+    requireSession(database, account);
+    const matches: CachedMessageMatch[] = [];
+    const rooms = database.selectObjects(
+      `SELECT DISTINCT pages.room_id FROM (
+         SELECT room_id FROM timeline_pages WHERE account = ?
+         UNION ALL SELECT room_id FROM timeline_cursor_pages WHERE account = ? AND fetched >= ?
+       ) pages JOIN rooms r ON r.account = ? AND r.id = pages.room_id`,
+      [account, account, Date.now() - cursorLifetime, account],
+    );
+    for (const row of rooms) {
+      const roomId = row["room_id"] as string;
+      for (const event of editedCachedEvents(cachedMessagePages(database, account, roomId))) {
+        const match = messageSnippet(roomId, event, needle);
+        if (match) matches.push(match);
+      }
+    }
+    return matches.sort((a, b) => b.timestamp - a.timestamp).slice(0, 20);
+  });
+}
+
+export function readCachedMessageContext(account: string, room: string, target: string) {
+  return withDatabase((database) => {
+    requireSession(database, account);
+    if (!database.selectValue("SELECT 1 FROM rooms WHERE account = ? AND id = ?", [account, room]))
+      return;
+    const pages = cachedMessagePages(database, account, room);
+    const page = pages.findLast((page) => page.events.some((event) => event.event_id === target));
+    if (!page) return;
+    const edited = new Map(editedCachedEvents(pages).map((event) => [event.event_id, event]));
+    const events = page.events.flatMap((event) => edited.get(event.event_id) ?? []);
+    return events.some((event) => event.event_id === target)
+      ? { events, older: page.older, newer: null }
+      : undefined;
   });
 }
 

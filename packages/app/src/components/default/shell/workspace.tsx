@@ -1,3 +1,4 @@
+import { GlobalSearch, type GlobalSearchProps } from "@/components/default/shell/global-search";
 import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 import { useMessengerSession } from "@/session-context";
 import { useState, useEffect, useSyncExternalStore, type ComponentType } from "react";
@@ -12,6 +13,7 @@ import type { Room as MatrixRoom } from "@/lib/types";
 export interface WorkspaceLocation {
   room?: string | undefined;
   space?: string | undefined;
+  event?: string | undefined;
   panel?: "settings" | undefined;
 }
 
@@ -22,6 +24,7 @@ export interface WorkspaceProps {
   };
   sessionError?: string;
   components?: {
+    GlobalSearch?: ComponentType<GlobalSearchProps>;
     Sidebar?: ComponentType<SidebarProps>;
     Room?: ComponentType<RoomProps>;
     SpaceHome?: ComponentType<SpaceHomeProps>;
@@ -32,6 +35,7 @@ export function Workspace({
   navigation,
   components: {
     Sidebar: SidebarView = Sidebar,
+    GlobalSearch: SearchView = GlobalSearch,
     Room: RoomView = Room,
     SpaceHome: SpaceHomeView = SpaceHome,
   } = {},
@@ -43,6 +47,7 @@ export function Workspace({
     synced,
     error: roomError,
   } = useSyncExternalStore(client.subscribeRooms, client.getRooms, client.getRooms);
+  const [searchJump, setSearchJump] = useState(0);
   const [localLocation, setLocalLocation] = useState<WorkspaceLocation>();
   const location = navigation?.location ?? localLocation ?? {};
   const go = navigation?.go ?? setLocalLocation;
@@ -87,7 +92,13 @@ export function Workspace({
 
   useEffect(() => {
     if (navigation || !localLocation) return;
-    void client.selection(localLocation).catch(() => undefined);
+    void client
+      .selection({
+        room: localLocation.room,
+        space: localLocation.space,
+        panel: localLocation.panel,
+      })
+      .catch(() => undefined);
   }, [client, localLocation, navigation]);
 
   useEffect(() => {
@@ -115,7 +126,15 @@ export function Workspace({
     const roomId = selectedId || undefined;
     const panel = roomId && roomId === location.room ? location.panel : undefined;
     if (location.space !== space?.id || location.room !== roomId || panel !== location.panel)
-      go({ space: space?.id, room: roomId, panel }, true);
+      go(
+        {
+          space: space?.id,
+          room: roomId,
+          panel,
+          event: roomId === location.room ? location.event : undefined,
+        },
+        true,
+      );
   }, [
     pendingOpen,
     joinedRooms,
@@ -150,6 +169,18 @@ export function Workspace({
   return (
     <MatrixLinkNavigation onOpen={openWhenJoined}>
       <SidebarView
+        search={
+          <SearchView
+            rooms={joinedRooms}
+            openRoom={(target, event) => {
+              if (target.isSpace) selectSpace(target.id);
+              else {
+                if (event) setSearchJump((jump) => jump + 1);
+                go({ room: target.id, space: parentOf(target.id), event });
+              }
+            }}
+          />
+        }
         spaceNavigation={{ spaces, activeVideoSpaces, root, space, subspaces, selectSpace }}
         joinedSpaceIds={joinedRooms.filter((room) => room.isSpace).map((room) => room.id)}
         onSpaceAdded={openWhenJoined}
@@ -193,6 +224,9 @@ export function Workspace({
           >
             <RoomView
               emptyMessage={space ? "No joined rooms in this space" : "No rooms outside spaces"}
+              targetEvent={visible ? location.event : undefined}
+              targetRevision={searchJump}
+              onClearTarget={() => go({ ...location, event: undefined })}
               settingsOpen={visible && location.panel === "settings"}
               onSettingsChange={(open) => {
                 if (visible)

@@ -11,6 +11,7 @@ import {
   actions,
   reads,
   type PreferenceValue,
+  type CachedMessageMatch,
   type Request,
   type Response,
   type RoomSnapshot,
@@ -202,6 +203,30 @@ class SessionClient {
 
   setSoundOrder(room: string, pack: string, keys: string[]) {
     return this.connection.request<void>({ type: "setSoundOrder", room, pack, keys });
+  }
+
+  searchHomeserverMessages(query: string, signal?: AbortSignal) {
+    return this.connection.request<Awaited<ReturnType<BindingsClient["searchRoomMessages"]>>>(
+      { type: "call", method: "searchRoomMessages", args: [query] },
+      [],
+      signal,
+    );
+  }
+
+  messageContext(room: string, event: string) {
+    return this.connection.request<Awaited<ReturnType<BindingsClient["messageContext"]>>>({
+      type: "messageContext",
+      room,
+      event,
+    });
+  }
+
+  searchMessages(query: string, signal?: AbortSignal) {
+    return this.connection.request<CachedMessageMatch[]>(
+      { type: "searchMessages", query },
+      [],
+      signal,
+    );
   }
 
   cachedHistory(room: string) {

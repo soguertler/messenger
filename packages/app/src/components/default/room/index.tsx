@@ -8,10 +8,10 @@ import { useRoomCall, type CallControls } from "@/hooks/use-room-call";
 import { CallStatus, type CallStatusProps } from "@/components/default/room/call/status";
 import { RoomLayout, type RoomLayoutProps } from "@/components/default/room/layout";
 import { RoomCall, type RoomCallProps } from "@/components/default/room/call";
-import { BugIcon, MessageSquare, SettingsIcon } from "lucide-react";
+import { BugIcon, LoaderCircle, MessageSquare, SettingsIcon } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { Settings, type SettingsProps } from "@/components/default/room/settings";
-import { useCallback, useId, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from "react";
 import type { Room as MatrixRoom } from "@/lib/types";
 import { RoomHeader, type RoomHeaderProps } from "@/components/default/room/header";
 import { Composer, type ComposerProps } from "@/components/default/room/composer";
@@ -31,6 +31,9 @@ export interface RoomProps {
   room: MatrixRoom | undefined;
   error?: string;
   emptyMessage?: string;
+  targetEvent?: string | undefined;
+  targetRevision?: number | undefined;
+  onClearTarget?: () => void;
   settingsOpen?: boolean;
   onSettingsChange?: (open: boolean) => void;
   components?: {
@@ -83,6 +86,9 @@ function ActiveRoom({
   call: { controls, ...call },
   error,
   settingsOpen: controlledSettings,
+  targetEvent,
+  targetRevision,
+  onClearTarget,
   onSettingsChange,
   components: {
     Layout = RoomLayout,
@@ -99,6 +105,9 @@ function ActiveRoom({
   const { Button } = useMessengerComponents();
   const callHeight = useRef("40%");
   const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    if (room.isVideo && targetEvent) setChatOpen(true);
+  }, [room.isVideo, targetEvent, targetRevision]);
   const chatId = useId();
   const inCall = call.state.phase !== "idle";
   const [debugEvents, setDebugEvents] = useState(false);
@@ -141,7 +150,13 @@ function ActiveRoom({
   }
 
   const profiles = useRoomProfiles(room.id);
-  const { error: historyError, sendMessage, ...history } = useRoomHistory(client, room.id);
+  const {
+    error: historyError,
+    sendMessage,
+    targetContext,
+    targetLoading,
+    ...history
+  } = useRoomHistory(client, room.id, targetEvent);
 
   function send() {
     if (!draft.trim()) return;
@@ -182,7 +197,39 @@ function ActiveRoom({
   const timeline = (
     <RoomProfilesContext.Provider value={profiles}>
       <EmojiRoomContext.Provider value={room.id}>
-        <TimelineView {...history} markRead={markRead} debugEvents={debugEvents} />
+        {targetLoading ? (
+          <div
+            role="status"
+            className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
+          >
+            <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />
+            Opening message…
+          </div>
+        ) : targetContext !== undefined ? (
+          <>
+            <div className="flex items-center justify-between gap-2 border-b px-3 py-1 text-sm">
+              {targetContext.error && <span role="status">{targetContext.error}</span>}
+              <Button className="ms-auto" variant="ghost" size="sm" onClick={onClearTarget}>
+                Back to latest
+              </Button>
+            </div>
+            <TimelineView
+              key="context"
+              {...targetContext}
+              keepPositionAtBottom
+              targetEvent={targetEvent}
+              targetRevision={targetRevision}
+            />
+          </>
+        ) : (
+          <TimelineView
+            {...history}
+            targetEvent={targetEvent}
+            targetRevision={targetRevision}
+            markRead={markRead}
+            debugEvents={debugEvents}
+          />
+        )}
       </EmojiRoomContext.Provider>
     </RoomProfilesContext.Provider>
   );

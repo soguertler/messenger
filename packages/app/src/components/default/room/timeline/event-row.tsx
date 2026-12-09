@@ -8,6 +8,7 @@ interface EventRowProps extends Pick<
   "components" | "reactions" | "toggleReaction" | "outgoing" | "eventKeys"
 > {
   group: EventGroup;
+  targetEvent?: string | undefined;
   readers?: ReadonlyMap<string, readonly string[]> | undefined;
 }
 export function EventRow({
@@ -18,6 +19,7 @@ export function EventRow({
   outgoing,
   eventKeys,
   readers,
+  targetEvent,
 }: EventRowProps) {
   const { Sender: SenderView = Sender, ReadIndicator: Indicator = ReadIndicator } = components;
   function itemProps(event: TimelineEvent): EventItemProps {
@@ -27,6 +29,7 @@ export function EventRow({
         <Indicator readers={users} components={components} />
       ) : undefined,
       event,
+      searchTarget: event.event_id === targetEvent,
       eventKey: eventKeys?.get(event.event_id),
       avatarComponents: components,
       reactions: reactions?.get(event.event_id),
@@ -39,6 +42,7 @@ export function EventRow({
   return (
     <li
       data-event-id={first.event_id}
+      data-search-target={first.type !== "m.room.message" && item.searchTarget ? "" : undefined}
       data-group-end={consecutive?.at(-1)?.event_id ?? first.event_id}
     >
       <Renderer {...item} {...(consecutive && { consecutive: consecutive.map(itemProps) })} />

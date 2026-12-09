@@ -1,9 +1,10 @@
 import { SidebarFooter, type SidebarFooterProps } from "@/components/default/sidebar/footer";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Rail, type RailProps } from "@/components/default/sidebar/rail/index";
 import { RoomList, type RoomListProps } from "@/components/default/sidebar/room-list";
 
 export interface SidebarProps extends Omit<RoomListProps, "components"> {
+  search?: ReactNode;
   footer?: SidebarFooterProps;
   joinedSpaceIds?: readonly string[];
   onSpaceAdded?: (id: string) => void;
@@ -21,6 +22,7 @@ export function Sidebar({
     RoomList: RoomListView = RoomList,
   } = {},
   footer,
+  search,
   joinedSpaceIds,
   onSpaceAdded,
   spaceNavigation,
@@ -35,6 +37,7 @@ export function Sidebar({
           onSpaceAdded={onSpaceAdded}
         />
         <aside className="messenger-sidebar" aria-label="Room list">
+          {search}
           <RoomListView spaceNavigation={spaceNavigation} {...roomListProps} />
         </aside>
       </div>
