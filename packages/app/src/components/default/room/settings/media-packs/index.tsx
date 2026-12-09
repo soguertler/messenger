@@ -7,6 +7,7 @@ import {
   PackEditor,
   type PackEditorProps,
 } from "@/components/default/room/settings/media-packs/editor";
+import { RoomPacksSwitch } from "@/components/default/room/settings/media-packs/sharing";
 import type { SettingsPanelProps } from "@/components/default/room/settings";
 
 export interface MediaPacksProps extends SettingsPanelProps {
@@ -20,6 +21,10 @@ export function MediaPacks({
 }: MediaPacksProps) {
   return (
     <Tabs key={room.id} defaultValue="sound" className="min-w-0 flex-col items-stretch gap-4">
+      <RoomPacksSwitch
+        roomId={room.id}
+        label={room.isSpace ? "Use space packs everywhere" : "Use room packs everywhere"}
+      />
       <TabsList aria-label="Pack type" className="h-8 max-w-full shrink-0 self-start">
         <TabsTrigger value="sound" className="h-full px-2.5">
           <AudioLines aria-hidden /> Sounds

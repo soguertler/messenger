@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import {
   Bell,
   ChevronRight,
-  Eye,
   LockKeyhole,
   Layers,
   Puzzle,
@@ -18,15 +17,24 @@ import { RoomTopic } from "@/components/default/room/settings/topic";
 import type { SettingsEditorProps } from "@/components/default/room/settings";
 export const settingsPages = [
   { key: "Rooms", label: "Rooms", icon: Layers },
+  { key: "General", label: "General", icon: SettingsIcon },
   { key: "People", label: "People and invites", icon: Users },
-  { key: "General", label: "General settings", icon: SettingsIcon },
   { key: "Access", label: "Security and access", icon: Shield },
+  { key: "Preferences", label: "Notifications and priority", icon: Bell },
   { key: "Widgets", label: "Widgets", icon: Puzzle },
   { key: "Packs", label: "Sound and image packs", icon: SmilePlus },
-  { key: "Preferences", label: "Notifications and priority", icon: Bell },
 ] as const;
 
 export type SettingsPage = (typeof settingsPages)[number]["key"];
+export function availableSettingsPages(
+  room: SettingsEditorProps["room"],
+  settings: SettingsEditorProps["settings"],
+) {
+  return settingsPages.filter(
+    ({ key }) => key !== "Rooms" || (room.isSpace && settings.canEditChildren),
+  );
+}
+
 export interface OverviewProps extends SettingsEditorProps {
   onSelect: (page: SettingsPage) => void;
   components?: {
@@ -41,59 +49,55 @@ export function SettingsOverview({
   onSelect,
   components: { QuickActions: Actions = QuickActions, LeaveRoom: Leave = LeaveRoom } = {},
 }: OverviewProps) {
-  const { Button, RoomIcon } = useMessengerComponents();
+  const { Button } = useMessengerComponents();
+  const pages = availableSettingsPages(room, settings);
+  const groups = [
+    pages.filter(({ key }) => key !== "Widgets" && key !== "Packs"),
+    pages.filter(({ key }) => key === "Widgets" || key === "Packs"),
+  ];
+
   return (
-    <>
-      <div className="flex flex-col items-center gap-3 pb-5 text-center [&_[data-slot=avatar]]:size-16 [&_[data-slot=avatar-fallback]]:text-2xl">
-        <RoomIcon room={room} />
-        <h2 className="max-w-full text-xl font-semibold wrap-anywhere">
-          {settings.name || room.name}
-        </h2>
-        <div className="flex flex-wrap justify-center gap-2 text-xs">
-          {settings.encrypted && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-1 text-accent-foreground">
-              <LockKeyhole size={13} />
-              Encrypted
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1">
-            <Eye size={13} />
-            {{
-              joined: "History since joining",
-              invited: "History since invitation",
-              shared: "Members can see history",
-              world_readable: "Public history",
-            }[settings.historyVisibility] ?? settings.historyVisibility}
-          </span>
-        </div>
-        {settings.topic ? (
-          <RoomTopic topic={settings.topic} />
-        ) : (
-          settings.canEditTopic && (
-            <Button variant="link" onClick={() => onSelect("General")}>
+    <div className="grid gap-4">
+      {(settings.topic || settings.canEditTopic || settings.encrypted) && (
+        <div className="grid justify-items-start gap-2">
+          {settings.topic ? (
+            <RoomTopic topic={settings.topic} />
+          ) : settings.canEditTopic ? (
+            <Button variant="link" className="h-auto p-0" onClick={() => onSelect("General")}>
               Add topic
             </Button>
-          )
-        )}
-      </div>
+          ) : null}
+          {settings.encrypted && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <LockKeyhole aria-hidden className="size-3.5" />
+              End-to-end encrypted
+            </p>
+          )}
+        </div>
+      )}
       <Actions room={room} settings={settings} updateSettings={updateSettings} />
-      <div className="grid py-3">
-        {settingsPages
-          .filter(({ key }) => key !== "Rooms" || (room.isSpace && settings.canEditChildren))
-          .map(({ key, label, icon: Icon }) => (
-            <Button
-              key={key}
-              variant="ghost"
-              className="h-11 w-full justify-start"
-              onClick={() => onSelect(key)}
-            >
-              <Icon />
-              {label}
-              <ChevronRight className="ml-auto text-muted-foreground" />
-            </Button>
-          ))}
+      <nav aria-label="Settings sections" className="grid gap-3">
+        {groups.map((group) => (
+          <ul key={group[0]?.key} className="divide-y rounded-xl border bg-background">
+            {group.map(({ key, label, icon: Icon }) => (
+              <li key={key} className="p-0.5">
+                <Button
+                  variant="ghost"
+                  className="h-auto min-h-10 w-full justify-start gap-3 px-2.5 py-2 text-start whitespace-normal"
+                  onClick={() => onSelect(key)}
+                >
+                  <Icon aria-hidden className="text-muted-foreground" />
+                  <span className="flex-1">{label}</span>
+                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </nav>
+      <div className="border-t pt-2">
+        <Leave room={room} />
       </div>
-      <Leave room={room} />
-    </>
+    </div>
   );
 }

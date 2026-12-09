@@ -1,5 +1,13 @@
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@messenger/shadcn/ui";
+import { LockKeyhole } from "lucide-react";
 import { useMessengerSession } from "@/session-context";
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import type { RoomSettings } from "@messenger/bindings/client";
 import { useMessengerComponents } from "@/globals";
 import { failure } from "@/lib/matrix";
@@ -7,18 +15,22 @@ import type { SettingsEditorProps } from "@/components/default/room/settings";
 
 function SettingChoice<T extends string>({
   label,
+  description,
   value,
   options,
   editable = true,
   save,
 }: {
   label: string;
+  description?: string;
   value: T;
   options: Record<T, string>;
   editable?: boolean;
   save: (value: T) => Promise<void>;
 }) {
   const { Button } = useMessengerComponents();
+  const labelId = useId();
+  const descriptionId = useId();
   const [draft, setDraft] = useState(value);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
@@ -36,32 +48,50 @@ function SettingChoice<T extends string>({
     }
   }
   return (
-    <form onSubmit={submit} className="grid gap-2">
-      <label>
+    <form onSubmit={submit} className="grid min-w-0 gap-2 p-3">
+      <p id={labelId} className="text-sm font-medium">
         {label}
-        <select
-          className="rounded-md border border-input bg-background p-2"
-          value={draft}
-          disabled={!editable || busy}
-          onChange={(e) => {
-            setDraft(e.target.value as T);
-            setStatus("");
-          }}
+      </p>
+      {description && (
+        <p id={descriptionId} className="text-xs text-muted-foreground">
+          {description}
+        </p>
+      )}
+      <Select<T>
+        value={draft}
+        disabled={!editable || busy}
+        onValueChange={(next) => {
+          if (next === null) return;
+          setDraft(next);
+          setStatus("");
+        }}
+      >
+        <SelectTrigger
+          aria-labelledby={labelId}
+          aria-describedby={description ? descriptionId : undefined}
+          className="w-full"
         >
-          {!Object.hasOwn(options, value) && <option value={value}>{value}</option>}
+          <SelectValue>{options[draft] ?? draft}</SelectValue>
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          {!Object.hasOwn(options, value) && <SelectItem value={value}>{value}</SelectItem>}
           {Object.entries<string>(options).map(([key, text]) => (
-            <option key={key} value={key}>
+            <SelectItem key={key} value={key}>
               {text}
-            </option>
+            </SelectItem>
           ))}
-        </select>
-      </label>
+        </SelectContent>
+      </Select>
       {editable && draft !== value && (
-        <Button type="submit" className="justify-self-start" disabled={busy}>
+        <Button type="submit" size="sm" className="justify-self-end" disabled={busy}>
           Save {label.toLowerCase()}
         </Button>
       )}
-      {status && <span role="status">{status}</span>}
+      {status && (
+        <span role="status" className="text-sm">
+          {status}
+        </span>
+      )}
     </form>
   );
 }
@@ -69,8 +99,14 @@ function SettingChoice<T extends string>({
 export function AccessSettings({ room, settings, updateSettings }: SettingsEditorProps) {
   const { client } = useMessengerSession();
   return (
-    <div className="grid gap-4">
-      <p>End-to-end encryption: {settings.encrypted ? "Enabled" : "Off"}</p>
+    <div className="divide-y rounded-xl border">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-sidebar p-3 text-sm first:rounded-t-xl">
+        <span className="flex items-center gap-2 font-medium">
+          <LockKeyhole aria-hidden className="size-4 text-muted-foreground" />
+          End-to-end encryption
+        </span>
+        <span className="text-muted-foreground">{settings.encrypted ? "Enabled" : "Off"}</span>
+      </div>
       <SettingChoice
         label="Who can join"
         value={settings.joinRule}
@@ -87,6 +123,7 @@ export function AccessSettings({ room, settings, updateSettings }: SettingsEdito
       />
       <SettingChoice
         label="Message history"
+        description="Changes apply to future messages."
         value={settings.historyVisibility}
         editable={settings.canEditHistory}
         options={{
@@ -107,16 +144,7 @@ export function AccessSettings({ room, settings, updateSettings }: SettingsEdito
 export function PreferenceSettings({ room, settings, updateSettings }: SettingsEditorProps) {
   const { client } = useMessengerSession();
   return (
-    <div className="grid gap-4">
-      <SettingChoice<RoomSettings["priority"]>
-        label="Room list priority"
-        value={settings.priority}
-        options={{ normal: "Normal", favourite: "Favourite", low: "Low priority" }}
-        save={async (priority) => {
-          await client.setRoomPriority(room.id, priority);
-          updateSettings({ priority });
-        }}
-      />
+    <div className="divide-y rounded-xl border">
       <SettingChoice<RoomSettings["notifications"]>
         label="Notifications"
         value={settings.notifications}
@@ -129,6 +157,15 @@ export function PreferenceSettings({ room, settings, updateSettings }: SettingsE
         save={async (v) => {
           await client.setRoomNotifications(room.id, v);
           updateSettings({ notifications: v });
+        }}
+      />
+      <SettingChoice<RoomSettings["priority"]>
+        label={room.isSpace ? "Space list priority" : "Room list priority"}
+        value={settings.priority}
+        options={{ normal: "Normal", favourite: "Favourite", low: "Low priority" }}
+        save={async (priority) => {
+          await client.setRoomPriority(room.id, priority);
+          updateSettings({ priority });
         }}
       />
     </div>

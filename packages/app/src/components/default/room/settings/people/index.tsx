@@ -71,7 +71,7 @@ export function PeopleSettings({
     <div className="grid gap-3">
       <div className="flex items-center justify-between gap-2">
         <strong className="text-sm">
-          Room members
+          {room.isSpace ? "Space members" : "Room members"}
           {members && <span className="ml-2 text-muted-foreground">{members.length}</span>}
         </strong>
         {settings.canInvite && (

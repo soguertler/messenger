@@ -51,7 +51,7 @@ export function RoomLayout({
         )}
       </ResizablePanelGroup>
       {!wide && settings && (
-        <div className="absolute inset-y-0 right-0 z-10 w-85 max-w-full border-l bg-background">
+        <div className="absolute inset-y-0 right-0 z-10 w-85 max-w-full border-l bg-background max-sm:w-full max-sm:border-l-0">
           {settings}
         </div>
       )}
