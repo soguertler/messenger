@@ -94,6 +94,13 @@ impl SoundIcon {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ImagePackUsage {
+    Emoticon,
+    Sticker,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum PackEdit {
@@ -101,6 +108,7 @@ enum PackEdit {
         name: String,
         #[serde(default)]
         sticker_only: bool,
+        usage: Option<ImagePackUsage>,
     },
     Delete,
     Add {
@@ -333,10 +341,16 @@ impl MatrixClient {
         let field = if kind == "sound" { "sounds" } else { "images" };
         let _guard = self.media_pack_edits.lock().await;
         let content = match edit {
-            PackEdit::Create { name, sticker_only } if !name.trim().is_empty() => {
+            PackEdit::Create {
+                name,
+                sticker_only,
+                usage,
+            } if !name.trim().is_empty() => {
                 let mut pack = json!({"display_name":name.trim()});
-                if sticker_only && field == "images" {
-                    pack["usage"] = json!(["sticker"]);
+                if field == "images"
+                    && let Some(usage) = usage.or(sticker_only.then_some(ImagePackUsage::Sticker))
+                {
+                    pack["usage"] = json!([usage]);
                 }
                 json!({"pack":pack, (field):{}})
             }

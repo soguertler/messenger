@@ -366,11 +366,16 @@ export class MatrixClient {
   async mediaPacks(roomId: string, kind: PackKind, available = true): Promise<MediaPack[]> {
     return packRow.array().parse(JSON.parse(await this.raw.media_packs(roomId, kind, available)));
   }
-  async createMediaPack(roomId: string, kind: PackKind, name: string, stickerOnly = false) {
+  async createMediaPack(
+    roomId: string,
+    kind: PackKind,
+    name: string,
+    usage: boolean | "emoticon" | "sticker" = false,
+  ) {
     return this.editMediaPack(roomId, kind, crypto.randomUUID(), {
       type: "create",
       name,
-      sticker_only: stickerOnly,
+      ...(typeof usage === "boolean" ? { sticker_only: usage } : { usage }),
     });
   }
   async deleteMediaPack(roomId: string, kind: PackKind, key: string) {

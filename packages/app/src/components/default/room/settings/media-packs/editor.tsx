@@ -6,8 +6,8 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { GripVertical, Plus, Trash2 } from "lucide-react";
-import type { PackKind, SoundIcon } from "@messenger/bindings/client";
+import { AudioLines, GripVertical, Plus, Smile, Sticker, Trash2 } from "lucide-react";
+import type { SoundIcon } from "@messenger/bindings/client";
 import {
   Dialog,
   DialogContent,
@@ -19,11 +19,11 @@ import { CustomEmoji } from "@/components/shared/custom-emoji";
 import { SoundItemIcon } from "@/components/shared/sound-item-icon";
 import { SoundIconPicker } from "@/components/default/room/settings/media-packs/sound-icon-picker";
 import { useMessengerComponents } from "@/globals";
-import { packItems, packName } from "@/lib/media-packs";
+import { packItems, packName, packSupportsImageKind, type MediaPackKind } from "@/lib/media-packs";
 import type { useMediaPackEditor } from "@/hooks/use-media-pack-editor";
 
 export interface PackEditorProps {
-  kind: PackKind;
+  kind: MediaPackKind;
   editable: boolean;
   editor: ReturnType<typeof useMediaPackEditor>;
 }
@@ -94,14 +94,15 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
   const [action, setAction] = useState<PackAction>("create");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [uploadIcon, setUploadIcon] = useState<SoundIcon | undefined>();
-  const [stickerOnly, setStickerOnly] = useState(false);
   const trigger = useRef<HTMLElement>(null);
   const blocked = editor.pending || !!editor.loadError;
   const sound = kind === "sound";
-  const itemName = sound ? "sound" : "image";
-  const itemList = sound ? "Sounds" : "Emojis and stickers";
+  const PackIcon = sound ? AudioLines : kind === "sticker" ? Sticker : Smile;
+  const itemList = sound ? "Sounds" : kind === "sticker" ? "Stickers" : "Emoji";
   const selectedName = pack ? packName(pack) : "";
-  const items = pack ? packItems(pack, sound ? "sound" : "image") : [];
+  const items = pack ? packItems(pack, kind) : [];
+  const bothImageKinds =
+    !sound && pack && packSupportsImageKind(pack, kind === "emoji" ? "sticker" : "emoji");
   const packDrag = useReorder(
     packs.map(({ key }) => key),
     blocked,
@@ -114,18 +115,13 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
   );
   const globalLabel = sound ? "Use in all calls" : "Use in all rooms";
   const dialogTitle =
-    action === "create"
-      ? `New ${itemName} pack`
-      : action === "upload"
-        ? `Add ${itemName}`
-        : "Delete pack?";
+    action === "create" ? `New ${kind} pack` : action === "upload" ? `Add ${kind}` : "Delete pack?";
 
   function open(event: MouseEvent<HTMLElement>, next: PackAction) {
     trigger.current = event.currentTarget;
     editor.clearEditError();
     setAction(next);
     setUploadIcon(undefined);
-    setStickerOnly(false);
     setDialogOpen(true);
   }
 
@@ -135,8 +131,7 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
     let operation: Promise<boolean> | undefined;
     if (action === "create") {
       const name = values.get("name");
-      if (typeof name === "string" && name.trim())
-        operation = editor.create(name.trim(), !sound && stickerOnly);
+      if (typeof name === "string" && name.trim()) operation = editor.create(name.trim());
     } else if (pack && action === "delete") {
       operation = editor.deletePack(pack.key);
     } else if (pack && action === "upload") {
@@ -159,12 +154,23 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
 
   return (
     <section className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+          <h3 className="text-sm font-semibold">Packs</h3>
+          {editable && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={blocked}
+              onClick={(event) => open(event, "create")}
+            >
+              <Plus aria-hidden /> New pack
+            </Button>
+          )}
+        </div>
         {pack ? (
-          <ul
-            aria-label="Packs"
-            className="grid min-w-0 flex-1 basis-full overflow-hidden rounded-lg border"
-          >
+          <ul aria-label="Packs" className="grid min-w-0 border-t">
             {packs.map((entry, index) => (
               <li
                 key={entry.key}
@@ -198,21 +204,32 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
               </li>
             ))}
           </ul>
+        ) : editor.loading ? (
+          <div role="status" className="divide-y border-t" aria-label="Loading packs">
+            {[0, 1].map((row) => (
+              <div
+                key={row}
+                aria-hidden
+                className="flex items-center gap-2.5 px-3 py-2.5 motion-safe:animate-pulse"
+              >
+                <span className="size-7 shrink-0 rounded-md bg-muted" />
+                <span
+                  className={row === 0 ? "h-3 w-24 rounded bg-muted" : "h-3 w-16 rounded bg-muted"}
+                />
+              </div>
+            ))}
+          </div>
         ) : !editor.loadError ? (
-          <p role="status" className="flex-1 self-center text-sm text-muted-foreground">
-            {editor.loading ? "Loading packs…" : `No ${itemName} packs in this room.`}
-          </p>
-        ) : null}
-        {editable && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={blocked}
-            onClick={(event) => open(event, "create")}
+          <div
+            role="status"
+            className="grid justify-items-center gap-2 border-t px-3 py-6 text-center"
           >
-            <Plus aria-hidden /> New pack
-          </Button>
-        )}
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+              <PackIcon aria-hidden className="size-4" />
+            </span>
+            <p className="text-sm text-muted-foreground">No {kind} packs in this room.</p>
+          </div>
+        ) : null}
       </div>
       {pack && (
         <div className="min-w-0 overflow-hidden rounded-xl border border-border">
@@ -225,7 +242,7 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
                 disabled={blocked}
                 onClick={(event) => open(event, "upload")}
               >
-                <Plus aria-hidden /> Add {itemName}
+                <Plus aria-hidden /> Add {kind}
               </Button>
             )}
           </div>
@@ -270,9 +287,11 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium" title={item.label}>
-                      {!sound && item.label === item.shortcode ? `:${item.shortcode}:` : item.label}
+                      {kind === "emoji" && item.label === item.shortcode
+                        ? `:${item.shortcode}:`
+                        : item.label}
                     </p>
-                    {!sound && item.label !== item.shortcode && (
+                    {kind === "emoji" && item.label !== item.shortcode && (
                       <p className="truncate text-xs text-muted-foreground">:{item.shortcode}:</p>
                     )}
                   </div>
@@ -303,7 +322,9 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
               <p className="text-xs text-muted-foreground">
                 {sound
                   ? "Show this pack on your soundboard in other rooms."
-                  : "Show this pack in your emoji and sticker pickers in other rooms."}
+                  : bothImageKinds
+                    ? "Show this pack in your emoji and sticker pickers in other rooms."
+                    : `Show this pack in your ${kind} picker in other rooms.`}
               </p>
             </div>
             <Switch
@@ -362,27 +383,15 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
           )}
           {action === "delete" && (
             <DialogDescription>
-              Delete <strong className="wrap-anywhere">{selectedName}</strong> and all its{" "}
-              {itemList.toLowerCase()} from this room?
+              Delete <strong className="wrap-anywhere">{selectedName}</strong> and all its contents
+              from this room?
             </DialogDescription>
           )}
           <form key={action} onSubmit={submit} className="grid min-w-0 gap-3">
             {action === "create" && (
-              <>
-                <label className="grid gap-1.5 font-medium">
-                  Pack name <Input name="name" required disabled={blocked} />
-                </label>
-                {!sound && (
-                  <label className="flex items-center justify-between gap-2 text-sm font-medium">
-                    Stickers only
-                    <Switch
-                      checked={stickerOnly}
-                      onCheckedChange={setStickerOnly}
-                      disabled={blocked}
-                    />
-                  </label>
-                )}
-              </>
+              <label className="grid gap-1.5 font-medium">
+                Pack name <Input name="name" required disabled={blocked} />
+              </label>
             )}
             {action === "upload" && (
               <>
@@ -406,7 +415,7 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
                 </label>
                 {!sound && (
                   <label className="grid gap-1.5 font-medium">
-                    Shortcode
+                    {kind === "emoji" ? "Shortcode" : "Sticker ID"}
                     <Input
                       name="shortcode"
                       placeholder="party_cat"
@@ -465,7 +474,7 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
                 {action === "create"
                   ? "Create pack"
                   : action === "upload"
-                    ? `Upload ${itemName}`
+                    ? `Upload ${kind}`
                     : "Delete pack"}
               </Button>
             </div>

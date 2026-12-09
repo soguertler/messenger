@@ -43,10 +43,22 @@ export interface OrderedMediaPack extends MediaPack {
   soundOrder?: readonly string[];
 }
 
-export function packItems(
-  pack: OrderedMediaPack,
-  kind: PackKind | "sticker" | "image",
-): PackItem[] {
+export type MediaPackKind = PackKind | "sticker";
+
+function supportsUsage(usage: unknown, kind: Exclude<MediaPackKind, "sound">) {
+  return (
+    !Array.isArray(usage) ||
+    !usage.length ||
+    usage.includes(kind === "emoji" ? "emoticon" : "sticker")
+  );
+}
+
+export function packSupportsImageKind(pack: MediaPack, kind: Exclude<MediaPackKind, "sound">) {
+  return supportsUsage(record(pack.content["pack"])["usage"], kind);
+}
+
+export function packItems(pack: OrderedMediaPack, kind: MediaPackKind): PackItem[] {
+  if (kind !== "sound" && !packSupportsImageKind(pack, kind)) return [];
   const entries = Object.entries(record(pack.content[kind === "sound" ? "sounds" : "images"]));
   if (kind === "sound" && pack.soundOrder?.length) {
     const ranks = new Map(pack.soundOrder.map((key, index) => [key, index]));
@@ -55,17 +67,8 @@ export function packItems(
   return entries.flatMap(([shortcode, value]) => {
     const entry = record(value);
     const { url, body, usage } = entry;
-    const uses =
-      Array.isArray(usage) && usage.length ? usage : record(pack.content["pack"])["usage"];
-    const wanted = kind === "sticker" ? "sticker" : "emoticon";
-    if (
-      !isMxc(url) ||
-      ((kind === "emoji" || kind === "sticker") &&
-        Array.isArray(uses) &&
-        uses.length > 0 &&
-        !uses.includes(wanted))
-    )
-      return [];
+    // Older packs can also restrict the usage of an individual image.
+    if (!isMxc(url) || (kind !== "sound" && !supportsUsage(usage, kind))) return [];
     const icon = kind === "sound" ? soundIconSchema.safeParse(entry[soundIconKey]).data : undefined;
     return [
       {

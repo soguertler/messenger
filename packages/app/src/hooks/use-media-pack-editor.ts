@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type { PackKind, SoundIcon } from "@messenger/bindings/client";
+import type { SoundIcon } from "@messenger/bindings/client";
 import { useMessengerSession } from "@/session-context";
 import { failure } from "@/lib/matrix";
-import { openSound, packItems, shortcodePattern, type OrderedMediaPack } from "@/lib/media-packs";
+import {
+  openSound,
+  packItems,
+  packSupportsImageKind,
+  shortcodePattern,
+  type MediaPackKind,
+  type OrderedMediaPack,
+} from "@/lib/media-packs";
 
 function move<T>(items: T[], from: number, to: number) {
   if (from < 0 || to < 0 || from === to) return;
@@ -11,10 +18,10 @@ function move<T>(items: T[], from: number, to: number) {
   return next;
 }
 
-export function useMediaPackEditor(roomId: string, kind: PackKind) {
+export function useMediaPackEditor(roomId: string, view: MediaPackKind) {
   const { client } = useMessengerSession();
-  const [packs, setPacks] = useState<OrderedMediaPack[]>([]);
-  const [selected, select] = useState<string>();
+  const [allPacks, setPacks] = useState<OrderedMediaPack[]>([]);
+  const [selected, setSelected] = useState<Partial<Record<MediaPackKind, string>>>({});
   const [globalKeys, setGlobalKeys] = useState<string[]>([]);
   const [loadError, setLoadError] = useState("");
   const [editError, setEditError] = useState("");
@@ -22,8 +29,15 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const running = useRef(false);
+  const kind = view === "sticker" ? "emoji" : view;
   const itemKey = kind === "sound" ? "sounds" : "images";
-  const pack = packs.find(({ key }) => key === selected) ?? packs[0];
+  const packs =
+    view === "sound" ? allPacks : allPacks.filter((pack) => packSupportsImageKind(pack, view));
+  const pack = packs.find(({ key }) => key === selected[view]) ?? packs[0];
+
+  function select(key?: string) {
+    setSelected((current) => ({ ...current, [view]: key }));
+  }
 
   useEffect(() => {
     let active = true;
@@ -77,9 +91,9 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
   return {
     packs,
     reorder: (from: string, to: string) => {
-      const start = packs.findIndex(({ key }) => key === from);
-      const end = packs.findIndex(({ key }) => key === to);
-      const next = move(packs, start, end);
+      const start = allPacks.findIndex(({ key }) => key === from);
+      const end = allPacks.findIndex(({ key }) => key === to);
+      const next = move(allPacks, start, end);
       if (!next) return;
       void perform(async () => {
         await client.setMediaPackOrder(
@@ -115,10 +129,9 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
       setLoadError("");
       setRevision((value) => value + 1);
     },
-    create(name: string, stickerOnly = false) {
-      return perform(async () =>
-        replace(await client.createMediaPack(roomId, kind, name, stickerOnly)),
-      );
+    create(name: string) {
+      const usage = view === "emoji" ? "emoticon" : view === "sticker" ? "sticker" : undefined;
+      return perform(async () => replace(await client.createMediaPack(roomId, kind, name, usage)));
     },
     upload(key: string, shortcode: string, description: string, file: File, icon?: SoundIcon) {
       return perform(async () => {
