@@ -505,6 +505,56 @@ impl MatrixClient {
         };
         Ok(send.await.map_err(upstream)?.response.event_id.to_string())
     }
+    pub async fn send_attachment(
+        &self,
+        id: &str,
+        filename: &str,
+        mime: &str,
+        bytes: Vec<u8>,
+        transaction_id: &str,
+    ) -> Result<String, JsError> {
+        use matrix_sdk::attachment::AttachmentConfig;
+        use matrix_sdk::attachment::AttachmentInfo;
+        use matrix_sdk::attachment::BaseAudioInfo;
+        use matrix_sdk::attachment::BaseFileInfo;
+        use matrix_sdk::attachment::BaseImageInfo;
+        use matrix_sdk::attachment::BaseVideoInfo;
+        if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
+            return Err(JsError::new(
+                "Attachments must be between 1 byte and 20 MiB.",
+            ));
+        }
+        let media_type = mime.split_once('/').map(|(kind, _)| kind);
+        let mime = mime.parse().map_err(upstream)?;
+        let size = (bytes.len() as u32).into();
+        let size = Some(size);
+        let info = match media_type {
+            Some("image") => AttachmentInfo::Image(BaseImageInfo {
+                size,
+                ..Default::default()
+            }),
+            Some("video") => AttachmentInfo::Video(BaseVideoInfo {
+                size,
+                ..Default::default()
+            }),
+            Some("audio") => AttachmentInfo::Audio(BaseAudioInfo {
+                size,
+                ..Default::default()
+            }),
+            _ => AttachmentInfo::File(BaseFileInfo { size }),
+        };
+        let config = AttachmentConfig::new()
+            .txn_id(transaction_id.into())
+            .info(info);
+        Ok(self
+            .room(id)?
+            .send_attachment(filename, &mime, bytes, config)
+            .await
+            .map_err(upstream)?
+            .event_id
+            .to_string())
+    }
+
     pub async fn send_sticker(
         &self,
         id: &str,

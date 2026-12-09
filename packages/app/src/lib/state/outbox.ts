@@ -45,7 +45,13 @@ class Outbox {
 
   async enqueue(method: Action, args: unknown[]) {
     const transactionId =
-      method === "sendMessage" ? args[3] : method === "sendSticker" ? args[4] : undefined;
+      method === "sendMessage"
+        ? args[3]
+        : method === "sendSticker"
+          ? args[4]
+          : method === "sendAttachment"
+            ? args[2]
+            : undefined;
     const id =
       typeof transactionId === "string" && transactionId ? transactionId : crypto.randomUUID();
     const fileAt = args.findIndex((value) => value instanceof File);
@@ -241,6 +247,7 @@ class Outbox {
       }
       if (method === "sendMessage") args[3] = id;
       if (method === "sendSticker") args[4] = id;
+      if (method === "sendAttachment") args[2] = id;
       const result: unknown = await Reflect.apply(this.client[method], this.client, args);
       return { result, error: null };
     } catch (error) {

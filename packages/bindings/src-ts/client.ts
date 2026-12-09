@@ -348,6 +348,15 @@ export class MatrixClient {
     const bytes = await this.raw.room_avatar(roomId);
     return bytes && blob(bytes);
   }
+  async sendAttachment(roomId: string, file: File, transactionId?: string) {
+    return this.raw.send_attachment(
+      roomId,
+      file.name,
+      file.type || "application/octet-stream",
+      new Uint8Array(await file.arrayBuffer()),
+      transactionId ?? crypto.randomUUID(),
+    );
+  }
   sendSticker(
     roomId: string,
     url: string,

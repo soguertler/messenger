@@ -1,3 +1,4 @@
+import { AttachmentsDialog, ChatDropTarget } from "@/components/default/room/attachments";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@messenger/shadcn/ui";
 import { EmojiRoomContext, formatCustomEmoji } from "@/lib/custom-emoji";
 import { packItems, shortcodePattern, type PackItem } from "@/lib/media-packs";
@@ -109,6 +110,7 @@ function ActiveRoom({
     if (controlledSettings === undefined) setLocalSettings(open);
     onSettingsChange?.(open);
   }
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [draft, setDraft] = useState("");
   const [selectedEmoji, setSelectedEmoji] = useState<ReadonlyMap<string, PackItem>>(
     () => new Map(),
@@ -189,6 +191,7 @@ function ActiveRoom({
       send={send}
       insertEmoji={insertEmoji}
       selectedEmoji={selectedEmoji}
+      attachFiles={setAttachments}
       sendSticker={(item) => client.sendSticker(room.id, item.url, item.label, item.info ?? {})}
     />
   );
@@ -267,11 +270,11 @@ function ActiveRoom({
                 id: chatId,
                 onClose: () => setChatOpen(false),
                 children: (
-                  <>
+                  <ChatDropTarget attach={setAttachments}>
                     {timeline}
                     {historyError && <div role="status">{historyError}</div>}
                     {composer}
-                  </>
+                  </ChatDropTarget>
                 ),
               },
             })}
@@ -306,13 +309,23 @@ function ActiveRoom({
               )}
               <ResizablePanel id="timeline" minSize={inCall ? "20%" : "0%"}>
                 <div className="flex h-full min-h-0 flex-col">
-                  {timeline}
-                  {historyError && <div role="status">{historyError}</div>}
+                  <ChatDropTarget attach={setAttachments}>
+                    {timeline}
+                    {historyError && <div role="status">{historyError}</div>}
+                  </ChatDropTarget>
                 </div>
               </ResizablePanel>
             </ResizablePanelGroup>
             {composer}
           </>
+        )}
+        {attachments.length > 0 && (
+          <AttachmentsDialog
+            initialFiles={attachments}
+            roomName={room.name}
+            send={(file, transactionId) => client.sendAttachment(room.id, file, transactionId)}
+            close={() => setAttachments([])}
+          />
         )}
       </section>
     </Layout>

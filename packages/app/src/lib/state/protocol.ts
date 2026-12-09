@@ -25,6 +25,7 @@ export const actions = [
   "removeRoomWidget",
   "sendMessage",
   "sendSticker",
+  "sendAttachment",
   "enableRoomMediaPacks",
   "sendReaction",
   "setAccountPresence",

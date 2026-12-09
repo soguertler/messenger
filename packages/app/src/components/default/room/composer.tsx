@@ -19,7 +19,7 @@ import { CustomEmoji } from "@/components/shared/custom-emoji";
 import { useEmojiSuggestions } from "@/hooks/use-emoji-suggestions";
 import { editDraft, projectDraft } from "@/components/default/room/composer/emoji-input";
 import type { Room } from "@/lib/types";
-import { Send, SmilePlus, Sticker } from "lucide-react";
+import { Paperclip, Send, SmilePlus, Sticker } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { failure } from "@/lib/matrix";
 
@@ -31,6 +31,7 @@ export interface ComposerProps {
   send: () => void;
   insertEmoji?: (item: PackItem, range?: { start: number; end: number }) => number | void;
   selectedEmoji?: ReadonlyMap<string, PackItem>;
+  attachFiles?: (files: File[]) => void;
   sendSticker?: (item: PackItem) => Promise<unknown>;
   components?: {
     EmojiPicker?: ComponentType<EmojiPickerProps>;
@@ -47,6 +48,7 @@ export function Composer({
   insertEmoji,
   selectedEmoji,
   sendSticker,
+  attachFiles,
   components: { EmojiPicker: Picker = EmojiPicker, StickerPicker: Stickers = StickerPicker } = {},
 }: ComposerProps) {
   const { Button, Input } = useMessengerComponents();
@@ -54,6 +56,7 @@ export function Composer({
   const [stickerOpen, setStickerOpen] = useState(false);
   const [stickerSending, setStickerSending] = useState(false);
   const [stickerError, setStickerError] = useState("");
+  const filePicker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const nextCaret = useRef<number | undefined>(undefined);
   const [caret, setCaret] = useState<number>();
@@ -248,6 +251,31 @@ export function Composer({
             </ul>
           )}
         </div>
+        {attachFiles && (
+          <>
+            <input
+              ref={filePicker}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length) attachFiles(files);
+              }}
+            />
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Attach files"
+              title="Attach files"
+              onClick={() => filePicker.current?.click()}
+            >
+              <Paperclip aria-hidden />
+            </Button>
+          </>
+        )}
         <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
           <PopoverTrigger
             render={
