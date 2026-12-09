@@ -7,7 +7,15 @@ interface YouTubePlayer {
   pauseVideo(): void;
   cueVideoById(options: { videoId: string; startSeconds: number }): void;
   seekTo(position: number, allowSeekAhead: boolean): void;
+  getPlaybackRate(): number;
+  getAvailablePlaybackRates(): number[];
+  setPlaybackRate(rate: number): void;
   setVolume(volume: number): void;
+  mute(): void;
+  unMute(): void;
+  getOptions(): string[];
+  getOption(module: string, option: string): unknown;
+  setOption(module: string, option: string, value: unknown): void;
 }
 
 interface YouTubeAPI {
@@ -17,11 +25,28 @@ interface YouTubeAPI {
       events: {
         onReady(event: { target: YouTubePlayer }): void;
         onStateChange(event: { data: number; target: YouTubePlayer }): void;
+        onApiChange(event: { target: YouTubePlayer }): void;
         onError(): void;
         onAutoplayBlocked(): void;
       };
     },
   ) => YouTubePlayer;
+}
+
+export function youtubeCaptions(player: YouTubePlayer) {
+  if (!player.getOptions().includes("captions")) return;
+  const tracks = player.getOption("captions", "tracklist");
+  const current = player.getOption("captions", "track");
+  const candidates: unknown[] = [current, ...(Array.isArray(tracks) ? tracks : [])];
+  const options = candidates.filter(
+    (track): track is { languageCode: string } =>
+      !!track &&
+      typeof track === "object" &&
+      "languageCode" in track &&
+      typeof track.languageCode === "string",
+  );
+  const track = options.find((option) => option.languageCode === navigator.language) ?? options[0];
+  return track ? { track, enabled: options.some((option) => option === current) } : undefined;
 }
 
 declare global {

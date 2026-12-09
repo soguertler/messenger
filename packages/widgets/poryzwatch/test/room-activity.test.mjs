@@ -18,6 +18,7 @@ function event(id, time, content, type = queueEvent) {
 
 void test("replays unordered queue history with moves, removals and stable item IDs", () => {
   const events = [
+    event("$new", 6000, { action: "add", url: "https://example.org/new.mp4", placement: "top" }),
     event("$remove", 5000, { action: "remove", itemId: "$one" }),
     event("$three", 3000, { action: "add", url: "https://example.org/third.mp4" }),
     event("$one", 1000, { action: "add", url: "https://example.org/first.mp4" }),
@@ -33,10 +34,10 @@ void test("replays unordered queue history with moves, removals and stable item 
   );
   assert.deepEqual(
     queue.map(({ id }) => id),
-    ["$three", "$two"],
+    ["$new", "$three", "$two"],
   );
-  assert.equal(queue[1].url, "https://youtu.be/LoLYw--s-5w?si=shared");
-  assert.deepEqual(queue[1].addedBy, { userId: "@alice:example.org", name: "Alice" });
+  assert.equal(queue[2].url, "https://youtu.be/LoLYw--s-5w?si=shared");
+  assert.deepEqual(queue[2].addedBy, { userId: "@alice:example.org", name: "Alice" });
 });
 
 void test("ignores queue operations and presence outside the widget scope", () => {

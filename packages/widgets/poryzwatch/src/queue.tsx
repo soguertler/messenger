@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, ListVideo, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowDown, ArrowUp, Check, Copy, ExternalLink, ListVideo, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { previewFor, type VideoPreview } from "./previews";
-import type { RoomConnection } from "./matrix";
+import type { RoomConnection, RoomState } from "./matrix";
 import type { QueueItem, QueueUpdate } from "./room-activity";
 import { ViewerIcon } from "./viewer-icon";
 
@@ -15,9 +15,29 @@ interface QueueProps {
   playbackPending: boolean;
   search: string;
   children: ReactNode;
+  avatarUrls: RoomState["avatarUrls"];
   loadAvatar: RoomConnection["memberAvatar"];
   onSelect: (item: QueueItem) => void;
   onUpdate: (update: QueueUpdate) => void;
+}
+
+function copySelectedText(value: string) {
+  const active = document.activeElement;
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.readOnly = true;
+  field.tabIndex = -1;
+  field.className = "visually-hidden";
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    if (active instanceof HTMLElement) active.focus({ preventScroll: true });
+  }
 }
 
 export function Queue({
@@ -30,10 +50,22 @@ export function Queue({
   playbackPending,
   search,
   children,
+  avatarUrls,
   loadAvatar,
   onSelect,
   onUpdate,
 }: QueueProps) {
+  const [copyResult, setCopyResult] = useState<{ itemId: string; success: boolean }>();
+
+  async function copyLink(item: QueueItem) {
+    try {
+      await navigator.clipboard.writeText(item.url);
+      setCopyResult({ itemId: item.id, success: true });
+    } catch {
+      setCopyResult({ itemId: item.id, success: copySelectedText(item.url) });
+    }
+  }
+
   function move(itemId: string, before: string | null) {
     onUpdate({ action: "move", itemId, before });
   }
@@ -98,7 +130,11 @@ export function Queue({
                       {preview?.title ?? item.url}
                     </span>
                     <small>
-                      <ViewerIcon viewer={item.addedBy} loadAvatar={loadAvatar} />
+                      <ViewerIcon
+                        viewer={item.addedBy}
+                        avatarUrl={avatarUrls.get(item.addedBy.userId)}
+                        loadAvatar={loadAvatar}
+                      />
                       <span>{item.addedBy.name}</span>
                     </small>
                   </span>
@@ -120,6 +156,27 @@ export function Queue({
                   >
                     <ArrowDown aria-hidden="true" />
                   </button>
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open link for ${preview?.title ?? item.url}`}
+                    title="Open link in a new tab"
+                  >
+                    <ExternalLink aria-hidden="true" />
+                  </a>
+                  <button
+                    type="button"
+                    aria-label={`Copy link for ${preview?.title ?? item.url}`}
+                    title="Copy link"
+                    onClick={() => void copyLink(item)}
+                  >
+                    {copyResult?.itemId === item.id && copyResult.success ? (
+                      <Check aria-hidden="true" />
+                    ) : (
+                      <Copy aria-hidden="true" />
+                    )}
+                  </button>
                   <button
                     aria-label={`Remove ${item.url}`}
                     disabled={disabled}
@@ -132,6 +189,11 @@ export function Queue({
               </li>
             ))}
           </ol>
+        )}
+        {copyResult && (
+          <p role="status" className={copyResult.success ? "visually-hidden" : "queue-copy-error"}>
+            {copyResult.success ? "Link copied." : "The link could not be copied."}
+          </p>
         )}
       </div>
     </section>

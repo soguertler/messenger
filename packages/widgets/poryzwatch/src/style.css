@@ -93,7 +93,7 @@ button:disabled {
 
 .secondary,
 .queue-item,
-.queue-actions button {
+.queue-actions :is(button, a) {
   background: transparent;
   color: var(--foreground);
 }
@@ -202,24 +202,40 @@ svg {
 .controls {
   margin-top: 7px;
   padding: 6px;
-  border-radius: 9px;
+  border-radius: 12px;
+  gap: clamp(2px, 1vw, 8px);
   background: var(--muted);
 }
 
+.media-player:fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--background);
+}
+
+.media-player:fullscreen .screen {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  border-radius: 0;
+}
+
+.media-player:fullscreen .controls {
+  margin: 6px;
+}
+
 .playback-toggle {
-  width: 34px;
-  min-height: 34px;
-  border-radius: 9px;
+  width: 40px;
+  min-height: 40px;
+  border-radius: 12px;
 }
 .playback-toggle svg {
   fill: currentColor;
 }
 
 .timeline {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px;
+  position: relative;
   flex: 1;
   min-width: 0;
   color: var(--muted-foreground);
@@ -228,11 +244,15 @@ svg {
 }
 
 .timeline span {
-  min-width: 4ch;
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  line-height: 1;
 }
 
-.timeline span:last-child {
-  text-align: right;
+.timeline span:last-of-type {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 .timeline input {
   display: block;
@@ -240,13 +260,94 @@ svg {
   margin: 0;
 }
 .volume {
-  gap: 4px;
+  gap: 2px;
   color: var(--muted-foreground);
 }
 .volume input {
-  width: clamp(42px, 11vw, 76px);
+  width: clamp(32px, 10vw, 80px);
   margin: 0;
 }
+
+.controls input[type="range"] {
+  appearance: none;
+  height: 18px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--primary) var(--range-progress), var(--input) 0)
+    center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+
+.controls input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.controls input[type="range"]::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.player-tool {
+  width: 27px;
+  min-height: 30px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.player-tool:hover,
+.player-settings[open] summary {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.player-settings {
+  position: relative;
+}
+
+.player-settings summary::-webkit-details-marker {
+  display: none;
+}
+
+.player-settings-panel {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: -27px;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px #0003;
+  font-size: 12px;
+}
+
+.player-settings-panel label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+}
+
+.player-settings-panel :is(input, select) {
+  margin-inline-start: auto;
+}
+
+.player-settings-panel select {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+}
+
 .viewer-row {
   min-height: 38px;
   gap: 8px;
@@ -259,15 +360,20 @@ svg {
 .viewers {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  row-gap: 4px;
+  padding-inline-start: 4px;
   list-style: none;
   margin: 0;
-  padding: 0;
 }
 
 .viewers li {
   display: flex;
   align-items: center;
+  margin-inline-start: -4px;
+}
+
+.viewers .viewer-icon {
+  box-shadow: 0 0 0 1px var(--surface);
 }
 
 .viewer-row .viewers:empty {
@@ -437,23 +543,39 @@ svg {
 
 .queue-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px;
   margin-top: 4px;
 }
-.queue-actions button {
+.queue-actions :is(button, a) {
   display: grid;
   place-items: center;
   min-height: 24px;
   width: 26px;
   padding: 0;
+  border-radius: 7px;
 }
-.queue-actions button:not(:disabled):hover {
+.queue-actions :is(button:not(:disabled), a):hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .queue-actions svg {
   width: 13px;
   height: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.queue-copy-error {
+  padding: 4px 8px;
+  font-size: 12px;
 }
 
 @media (min-width: 620px) {
@@ -484,6 +606,12 @@ svg {
 
   .now-playing {
     overflow: auto;
+  }
+
+  .media-player {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
 
   .screen {

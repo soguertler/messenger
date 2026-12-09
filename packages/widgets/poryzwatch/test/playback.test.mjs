@@ -55,6 +55,7 @@ void test("accepts only playback messages for this room and widget", () => {
 
 void test("restores a playing position from the shared clock and clamps to duration", () => {
   assert.equal(playbackPosition(playback, 4000), 18);
+  assert.equal(playbackPosition({ ...playback, rate: 1.5 }, 4000), 19.5);
   assert.equal(playbackPosition(playback, 4000, 16), 16);
   assert.equal(playbackPosition(playback, 500), 15);
   assert.equal(playbackPosition({ ...playback, playing: false }, 9000), 15);

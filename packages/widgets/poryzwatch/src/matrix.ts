@@ -6,6 +6,7 @@ import {
   WidgetApiToWidgetAction,
   WidgetEventCapability,
   type ISendEventToWidgetActionRequest,
+  type IUpdateStateToWidgetActionRequest,
 } from "matrix-widget-api";
 import {
   latestSnapshot,
@@ -28,9 +29,10 @@ import {
 } from "./room-activity";
 
 export interface RoomState {
-  playback?: Snapshot;
+  playback: Snapshot | undefined;
   queue: QueueItem[];
   viewers: Viewer[];
+  avatarUrls: ReadonlyMap<string, string | null>;
 }
 
 export function connectRoom() {
@@ -70,14 +72,23 @@ export function connectRoom() {
   const playbackCacheKey = queueCacheKey && `${queueCacheKey}.playback`;
   const name = param("matrix_display_name") ?? param("displayName") ?? "";
   let session = crypto.randomUUID();
-  let current: RoomState = { queue: [], viewers: [] };
+  let latestPlayback: Snapshot | undefined;
+  let current: RoomState = { playback: undefined, queue: [], viewers: [], avatarUrls: new Map() };
   const queueEvents = new Map<string, Extract<Activity, { kind: "queue" }>>();
+  const removedItems = new Set<string>();
   const sessions = new Map<string, Extract<Activity, { kind: "presence" }>>();
   const listeners = new Set<(state: RoomState) => void>();
 
   function publish(state: RoomState) {
-    current = state;
-    for (const listener of listeners) listener(state);
+    const itemId = latestPlayback?.itemId;
+    const playback = itemId && removedItems.has(itemId) ? undefined : latestPlayback;
+    current = { ...state, playback };
+    for (const listener of listeners) listener(current);
+  }
+
+  function trackQueueEvent(activity: Extract<Activity, { kind: "queue" }>) {
+    queueEvents.set(activity.id, activity);
+    if (activity.update.action === "remove") removedItems.add(activity.update.itemId);
   }
 
   function updateViewers() {
@@ -162,16 +173,17 @@ export function connectRoom() {
   function receive(event: unknown, fromHistory = false) {
     const incoming = readSnapshot(event, scope.widgetId, scope.roomId);
     if (incoming) {
-      const playback = latestSnapshot(current.playback, incoming);
-      if (playback !== current.playback) {
+      const playback = latestSnapshot(latestPlayback, incoming);
+      if (playback !== latestPlayback) {
+        latestPlayback = playback;
         rememberPlayback(playback);
-        publish({ ...current, playback });
+        publish(current);
       }
       return;
     }
     const activity = readActivity(event, scope.roomId, scope.widgetId);
     if (activity?.kind === "queue") {
-      queueEvents.set(activity.id, activity);
+      trackQueueEvent(activity);
       if (!fromHistory) {
         rememberQueue();
         publish({ ...current, queue: buildQueue(queueEvents.values()) });
@@ -191,12 +203,52 @@ export function connectRoom() {
   }
 
   const eventAction = `action:${WidgetApiToWidgetAction.SendEvent}`;
+  const stateAction = `action:${WidgetApiToWidgetAction.UpdateState}`;
+  function memberAvatarUrl(content: unknown) {
+    const url =
+      content && typeof content === "object" && "avatar_url" in content
+        ? content.avatar_url
+        : undefined;
+    return typeof url === "string" && url.startsWith("mxc://") ? url : null;
+  }
+
+  function receiveMemberState(events: unknown[]) {
+    const avatarUrls = new Map(current.avatarUrls);
+    for (const event of events) {
+      if (
+        event &&
+        typeof event === "object" &&
+        "type" in event &&
+        event.type === memberEvent &&
+        "room_id" in event &&
+        event.room_id === roomId &&
+        "state_key" in event &&
+        typeof event.state_key === "string" &&
+        "content" in event
+      ) {
+        avatarUrls.set(event.state_key, memberAvatarUrl(event.content));
+      }
+    }
+    publish({ ...current, avatarUrls });
+  }
+
   function onEvent(event: CustomEvent<ISendEventToWidgetActionRequest>) {
     event.preventDefault();
     transport.transport.reply(event.detail, {});
-    if (event.detail.data?.room_id === scope.roomId) receive(event.detail.data);
+    const data = event.detail.data;
+    if (data?.room_id !== scope.roomId) return;
+    if (data.type === memberEvent) receiveMemberState([data]);
+    else receive(data);
   }
+
+  function onState(event: CustomEvent<IUpdateStateToWidgetActionRequest>) {
+    event.preventDefault();
+    transport.transport.reply(event.detail, {});
+    if (Array.isArray(event.detail.data?.state)) receiveMemberState(event.detail.data.state);
+  }
+
   transport.on(eventAction, onEvent);
+  transport.on(stateAction, onState);
 
   async function sendEvent(type: string, content: object) {
     const { event_id } = await transport.sendRoomEvent(type, content);
@@ -259,14 +311,11 @@ export function connectRoom() {
     if (closed) return;
     for (const event of readQueueCache()) {
       const activity = readActivity(event, scope.roomId, scope.widgetId);
-      if (activity?.kind === "queue" && !queueEvents.has(activity.id))
-        queueEvents.set(activity.id, activity);
+      if (activity?.kind === "queue" && !queueEvents.has(activity.id)) trackQueueEvent(activity);
     }
     const cachedPlayback = readPlaybackCache();
-    const playback = cachedPlayback
-      ? latestSnapshot(current.playback, cachedPlayback)
-      : current.playback;
-    publish({ ...current, ...(playback && { playback }), queue: buildQueue(queueEvents.values()) });
+    if (cachedPlayback) latestPlayback = latestSnapshot(latestPlayback, cachedPlayback);
+    publish({ ...current, queue: buildQueue(queueEvents.values()) });
     delayedLeave = client.hasCapabilities(delayedLeaveCapabilities);
     void refreshPresence();
     heartbeat = window.setInterval(() => void refreshPresence(), heartbeatInterval);
@@ -302,20 +351,22 @@ export function connectRoom() {
         .catch(() => undefined);
     }
     transport.off(eventAction, onEvent);
+    transport.off(stateAction, onState);
     transport.transport.stop();
   });
 
   const avatars = new Map<string, Promise<Blob | undefined>>();
-  async function loadAvatar(userId: string) {
+  async function loadAvatar(userId: string, url: string | undefined) {
     await ready;
     if (!client.hasCapabilities(avatarCapabilities)) return undefined;
-    const members = await transport.readStateEvents(memberEvent, 1, userId);
-    const content: unknown = members.find((event) => event.state_key === userId)?.content;
     const uri =
-      content && typeof content === "object" && "avatar_url" in content
-        ? content.avatar_url
-        : undefined;
-    if (typeof uri !== "string" || !uri.startsWith("mxc://")) return undefined;
+      url ??
+      memberAvatarUrl(
+        (await transport.readStateEvents(memberEvent, 1, userId)).find(
+          (event) => event.state_key === userId,
+        )?.content,
+      );
+    if (!uri) return undefined;
     const { file } = await client.downloadFile(uri);
     if (file instanceof Blob && file.size <= 2 * 1024 * 1024) return file;
     return undefined;
@@ -323,11 +374,13 @@ export function connectRoom() {
 
   return {
     loaded,
-    memberAvatar(this: void, userId: string) {
-      let avatar = avatars.get(userId);
+    memberAvatar(this: void, userId: string, url: string | null | undefined) {
+      if (url === null) return Promise.resolve(undefined);
+      const key = url ?? userId;
+      let avatar = avatars.get(key);
       if (!avatar) {
-        avatar = loadAvatar(userId).catch(() => undefined);
-        avatars.set(userId, avatar);
+        avatar = loadAvatar(userId, url).catch(() => undefined);
+        avatars.set(key, avatar);
       }
       return avatar;
     },
@@ -339,16 +392,17 @@ export function connectRoom() {
       };
     },
     async send(
-      update: Pick<Playback, "source" | "playing" | "position" | "itemId">,
+      update: Pick<Playback, "source" | "playing" | "position" | "itemId" | "rate">,
       idleAt?: string | null,
     ) {
-      if (idleAt !== undefined && current.playback?.playing && current.playback.eventId !== idleAt)
-        return false;
+      if (update.itemId && removedItems.has(update.itemId)) return false;
+      const active = current.playback;
+      if (idleAt !== undefined && active?.playing && active.eventId !== idleAt) return false;
       const content: Playback = {
         ...update,
         version: 2,
         widgetId: scope.widgetId,
-        sentAt: Math.max(Date.now(), (current.playback?.sentAt ?? 0) + 1),
+        sentAt: Math.max(Date.now(), (latestPlayback?.sentAt ?? 0) + 1),
       };
       await sendEvent(playbackEvent, content);
       return true;

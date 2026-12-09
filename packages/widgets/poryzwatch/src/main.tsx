@@ -13,8 +13,13 @@ import "./style.css";
 type Action = "queue" | "playback";
 
 function WatchTogether({ room }: { room: RoomConnection }) {
-  const [roomState, setRoomState] = useState<RoomState>({ queue: [], viewers: [] });
-  const { playback: snapshot, queue, viewers } = roomState;
+  const [roomState, setRoomState] = useState<RoomState>({
+    playback: undefined,
+    queue: [],
+    viewers: [],
+    avatarUrls: new Map(),
+  });
+  const { playback: snapshot, queue, viewers, avatarUrls } = roomState;
   const [connection, setConnection] = useState<"connecting" | "slow" | "ready" | "failed">(
     "connecting",
   );
@@ -22,6 +27,7 @@ function WatchTogether({ room }: { room: RoomConnection }) {
   const [input, setInput] = useState("");
   const [queueOpen, setQueueOpen] = useState(true);
   const [volume, setVolume] = useState(0.75);
+  const [muted, setMuted] = useState(false);
   const activeActions = useRef(new Set<Action>());
   const [pending, setPending] = useState<ReadonlySet<Action>>(() => new Set());
   const [error, setError] = useState("");
@@ -70,10 +76,17 @@ function WatchTogether({ room }: { room: RoomConnection }) {
     }
   }
 
-  function send(source: string, playing: boolean, position: number, itemId?: string) {
+  function send(
+    source: string,
+    playing: boolean,
+    position: number,
+    itemId?: string,
+    rate?: number,
+  ) {
     return change(
       "playback",
-      () => room.send({ source, playing, position, ...(itemId && { itemId }) }),
+      () =>
+        room.send({ source, playing, position, ...(itemId && { itemId }), ...(rate && { rate }) }),
       "Playback could not be shared. Check your room permissions and try again.",
     );
   }
@@ -82,7 +95,7 @@ function WatchTogether({ room }: { room: RoomConnection }) {
     const current = snapshot?.itemId === itemId ? snapshot : undefined;
     const finished = current?.eventId === endedPlayback.current;
     if (current?.playing && !finished) return;
-    await send(source, true, finished ? 0 : (current?.position ?? 0), itemId);
+    await send(source, true, finished ? 0 : (current?.position ?? 0), itemId, current?.rate);
   }
 
   function updateQueue(update: QueueUpdate) {
@@ -100,7 +113,7 @@ function WatchTogether({ room }: { room: RoomConnection }) {
     await change(
       "queue",
       async () => {
-        const itemId = await room.updateQueue({ action: "add", url: source });
+        const itemId = await room.updateQueue({ action: "add", url: source, placement: "top" });
         setInput((value) => (value === input ? "" : value));
         await change(
           "playback",
@@ -164,11 +177,13 @@ function WatchTogether({ room }: { room: RoomConnection }) {
                   pending={disabled || playbackPending}
                   volume={volume}
                   setVolume={setVolume}
+                  muted={muted}
+                  setMuted={setMuted}
                   onEnded={() => {
                     endedPlayback.current = snapshot.eventId;
                   }}
-                  onPlayback={(playing, position) =>
-                    send(source, playing, position, snapshot.itemId)
+                  onPlayback={(playing, position, rate = snapshot.rate) =>
+                    send(source, playing, position, snapshot.itemId, rate)
                   }
                 />
               </>
@@ -187,7 +202,11 @@ function WatchTogether({ room }: { room: RoomConnection }) {
                 <ul className="viewers" aria-label="In the widget">
                   {viewers.map((viewer) => (
                     <li key={viewer.userId} aria-label={viewer.name} title={viewer.name}>
-                      <ViewerIcon viewer={viewer} loadAvatar={room.memberAvatar} />
+                      <ViewerIcon
+                        viewer={viewer}
+                        avatarUrl={avatarUrls.get(viewer.userId)}
+                        loadAvatar={room.memberAvatar}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -212,6 +231,7 @@ function WatchTogether({ room }: { room: RoomConnection }) {
           items={queue}
           previews={previews}
           search={search}
+          avatarUrls={avatarUrls}
           loadAvatar={room.memberAvatar}
           currentId={snapshot?.itemId}
           disabled={disabled}

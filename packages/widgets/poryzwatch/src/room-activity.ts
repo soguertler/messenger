@@ -17,7 +17,7 @@ export interface QueueItem {
 }
 
 export type QueueUpdate =
-  | { action: "add"; url: string }
+  | { action: "add"; url: string; placement?: "top" }
   | { action: "remove"; itemId: string }
   | { action: "move"; itemId: string; before: string | null };
 
@@ -59,11 +59,11 @@ export function readActivity(
   }
 
   if (event["type"] !== queueEvent) return;
-  const { action, itemId, before } = content;
+  const { action, itemId, before, placement } = content;
   const base = { kind: "queue" as const, id: event["event_id"], time, viewer };
   if (action === "add" && typeof content["url"] === "string") {
     const url = parseSource(content["url"]);
-    if (url) return { ...base, update: { action, url } };
+    if (url) return { ...base, update: { action, url, ...(placement === "top" && { placement }) } };
   }
   if (typeof itemId !== "string") return;
   if (action === "remove") return { ...base, update: { action, itemId } };
@@ -78,7 +78,9 @@ export function buildQueue(events: Iterable<Extract<Activity, { kind: "queue" }>
   const queue: QueueItem[] = [];
   for (const { id, viewer, update } of order) {
     if (update.action === "add") {
-      queue.push({ id, url: update.url, addedBy: viewer });
+      const item = { id, url: update.url, addedBy: viewer };
+      if (update.placement === "top") queue.unshift(item);
+      else queue.push(item);
       continue;
     }
     const index = queue.findIndex((entry) => entry.id === update.itemId);

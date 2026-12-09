@@ -59,7 +59,17 @@ function matrixHost(origin) {
         else send(source, "capabilities");
         break;
       case "supported_api_versions":
-        reply({ supported_versions: ["org.matrix.msc2871"] });
+        reply({ supported_versions: ["org.matrix.msc2871", "org.matrix.msc4039"] });
+        break;
+      case "org.matrix.msc4039.download_file":
+        reply({
+          file: new Blob([
+            Uint8Array.from(
+              atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"),
+              (byte) => byte.charCodeAt(0),
+            ),
+          ]),
+        });
         break;
       case "org.matrix.msc2876.read_events":
         reply({
@@ -137,6 +147,19 @@ function matrixHost(origin) {
       for (const viewer of waitingForCapabilities) send(viewer, "capabilities");
       waitingForCapabilities.clear();
     },
+    updateAvatar(name, avatarUrl) {
+      for (const viewer of viewers.keys())
+        send(viewer, "update_state", {
+          state: [
+            {
+              type: "m.room.member",
+              room_id,
+              state_key: "@" + name + ":test",
+              content: { membership: "join", avatar_url: avatarUrl },
+            },
+          ],
+        });
+    },
     add(name) {
       const room = new URL("/", origin);
       room.search = new URLSearchParams({ widgetId: "watch", parentUrl: location.origin });
@@ -148,7 +171,9 @@ function matrixHost(origin) {
       frame.id = name;
       frame.width = "700";
       frame.height = "600";
-      frame.sandbox = "allow-scripts allow-same-origin allow-forms";
+      frame.sandbox =
+        "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
+      frame.allow = "autoplay; clipboard-write; fullscreen";
       frame.src = room.href;
       document.body.append(frame);
       viewers.set(frame.contentWindow, "@" + name + ":test");
@@ -236,6 +261,123 @@ async function addMedia(frame, url) {
   await frame.getByRole("button", { name: "Add to queue" }).click();
 }
 
+void test("opens and copies the original media link from the sandboxed queue", async (t) => {
+  const { page, errors } = await fixture(t);
+  const url = "https://media.test/audio.wav?example=1#start";
+  await page
+    .context()
+    .route("https://media.test/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Media source</title>" }),
+    );
+  await page.evaluate(() => window.host.add("alice"));
+  const frame = page.frameLocator("#alice");
+  await addMedia(frame, url);
+  await frame.getByRole("button", { name: `Copy link for ${url}` }).click();
+  const copyStatus = frame.getByRole("region", { name: "Queue" }).getByRole("status");
+  assert.equal(await copyStatus.textContent(), "Link copied.");
+  await page.context().grantPermissions(["clipboard-read"], { origin: hostOrigin });
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), url);
+
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    frame.getByRole("link", { name: `Open link for ${url}` }).click(),
+  ]);
+  await popup.waitForURL(url);
+  assert.equal(await popup.evaluate(() => window.opener), null);
+  await popup.close();
+  assert.deepEqual(errors, []);
+});
+
+void test("shares speed while volume, captions, and fullscreen stay local", async (t) => {
+  const { page, errors } = await fixture(t);
+  await page.evaluate(() => {
+    window.host.add("alice");
+    window.host.add("bob");
+  });
+  const alice = page.frameLocator("#alice");
+  const bob = page.frameLocator("#bob");
+  await addMedia(alice, "https://media.test/audio.wav");
+  await bob.getByRole("button", { name: "Pause for room" }).waitFor();
+
+  const aliceVideo = alice.locator("video");
+  const bobVideo = bob.locator("video");
+  const [screen, controls, footer] = await Promise.all(
+    [".screen", ".controls", ".viewer-row"].map((selector) =>
+      alice.locator(selector).evaluate((element) => element.getBoundingClientRect().toJSON()),
+    ),
+  );
+  assert.ok(screen.height >= 300, `Expected a full-height player, got ${screen.height}px`);
+  assert.ok(controls.bottom <= footer.top && footer.top - controls.bottom <= 12);
+  const [seekCenter, volumeCenter] = await Promise.all(
+    ["Seek for room", "Volume"].map((name) =>
+      alice.getByRole("slider", { name, exact: true }).evaluate((slider) => {
+        const { top, height } = slider.getBoundingClientRect();
+        return top + height / 2;
+      }),
+    ),
+  );
+  assert.ok(Math.abs(seekCenter - volumeCenter) < 1);
+  const overlapping = await bob.getByRole("list", { name: "In the widget" }).evaluate((list) => {
+    const [first, second] = [...list.children].map((item) => item.getBoundingClientRect());
+    return second.left < first.right && second.left > first.left;
+  });
+  assert.equal(overlapping, true);
+
+  const volume = alice.getByRole("slider", { name: "Volume" });
+  await volume.fill("0.5");
+  assert.ok(Math.abs((await aliceVideo.evaluate((video) => video.volume)) - 1 / 11) < 0.001);
+  await alice.getByRole("button", { name: "Mute", exact: true }).click();
+  assert.equal(await aliceVideo.evaluate((video) => video.muted), true);
+  assert.equal(await bobVideo.evaluate((video) => video.muted), false);
+  await alice.getByRole("button", { name: "Unmute", exact: true }).click();
+  assert.equal(await volume.inputValue(), "0.5");
+
+  await aliceVideo.evaluate((video) => {
+    video.addTextTrack("subtitles", "English", "en");
+  });
+  await alice.getByLabel("Player settings", { exact: true }).click();
+  await alice.getByRole("checkbox", { name: "Subtitles" }).check();
+  assert.equal(await aliceVideo.evaluate((video) => video.textTracks[0].mode), "showing");
+  await alice.getByRole("combobox", { name: "Playback speed" }).selectOption("1.5");
+  await bobVideo.evaluate((video) => {
+    if (video.playbackRate === 1.5) return;
+    return new Promise((resolve) => video.addEventListener("ratechange", resolve, { once: true }));
+  });
+  assert.equal(await bobVideo.evaluate((video) => video.playbackRate), 1.5);
+
+  await alice.getByRole("button", { name: "Fullscreen", exact: true }).click();
+  await alice.getByRole("button", { name: "Exit fullscreen" }).click();
+  await alice.getByRole("button", { name: "Fullscreen", exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+void test("uses current Matrix member state for viewer and queue avatars", async (t) => {
+  const { page, errors } = await fixture(t);
+  await page.evaluate(() => window.host.add("alice"));
+  const frame = page.frameLocator("#alice");
+  const viewer = frame.getByRole("list", { name: "In the widget" }).getByTitle("@alice:test", {
+    exact: true,
+  });
+  const viewerIcon = viewer.locator(".viewer-icon");
+  await viewerIcon.getByText("AL", { exact: true }).waitFor();
+  await addMedia(frame, "https://media.test/audio.wav");
+  const queueIcon = frame.getByRole("region", { name: "Queue" }).locator(".viewer-icon");
+  await queueIcon.getByText("AL", { exact: true }).waitFor();
+
+  await page.evaluate(() => window.host.updateAvatar("alice", "mxc://test/alice"));
+  for (const icon of [viewerIcon, queueIcon]) {
+    assert.equal(
+      await icon.locator("img").evaluate((image) => image.decode().then(() => image.naturalWidth)),
+      1,
+    );
+  }
+
+  await page.evaluate(() => window.host.updateAvatar("alice", undefined));
+  await viewerIcon.getByText("AL", { exact: true }).waitFor();
+  await queueIcon.getByText("AL", { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 void test(
   "refreshes the scheduled leave and lets it expire when the iframe disappears",
   { timeout: 15000 },
@@ -297,7 +439,7 @@ void test(
     await addMedia(alice, first);
     await alice.getByRole("button", { name: "Pause for room" }).waitFor();
     await addMedia(alice, second);
-    await alice.getByRole("region", { name: "Queue" }).getByText(second, { exact: true }).waitFor();
+    await alice.locator(".queue-item").first().getByText(second, { exact: true }).waitFor();
     assert.equal(await alice.locator("video").getAttribute("src"), first);
     await alice.locator(".queue-item").filter({ hasText: second }).click();
     const player = alice.locator(`video[src="${second}"]`);
@@ -335,6 +477,7 @@ void test(
     await page.evaluate(() => window.host.add("bob"));
     const bob = page.frameLocator("#bob");
     await bob.getByRole("button", { name: "Pause for room" }).waitFor();
+    await bob.locator(".queue-item").first().getByText(second, { exact: true }).waitFor();
     const bobVideo = bob.locator(`video[src="${second}"]`);
     await bobVideo.evaluate(
       (video) =>
@@ -358,6 +501,8 @@ void test(
     await alice.getByRole("button", { name: "Pause for room" }).click();
     await bob.getByRole("button", { name: "Play for room" }).waitFor();
     const paused = (await page.evaluate(() => window.host.playback())).at(-1).position;
+    await alice.getByRole("button", { name: `Move ${first} up` }).click();
+    await bob.locator(".queue-item").first().getByText(first, { exact: true }).waitFor();
     await alice.getByRole("button", { name: `Remove ${first}` }).click();
     await alice
       .getByRole("region", { name: "Queue" })
@@ -385,6 +530,15 @@ void test(
       await alice.getByRole("region", { name: "Queue" }).getByText(first, { exact: true }).count(),
       0,
     );
+    await alice.getByRole("button", { name: "Play for room" }).click();
+    await bob.getByRole("button", { name: "Pause for room" }).waitFor();
+    await alice.getByRole("button", { name: `Remove ${second}` }).click();
+    await alice.getByText("Nothing playing yet").waitFor();
+    await bob.getByText("Nothing playing yet").waitFor();
+    await page.evaluate(() => window.host.reopen("alice"));
+    await alice.getByText("Nothing playing yet").waitFor();
+    await addMedia(alice, second);
+    await bob.getByRole("button", { name: "Pause for room" }).waitFor();
     assert.deepEqual(errors, []);
   },
 );
@@ -441,6 +595,27 @@ function mockYouTube() {
       }
       setVolume() {
         return this;
+      }
+      getPlaybackRate() {
+        return this.rate ?? 1;
+      }
+      getAvailablePlaybackRates() {
+        return [1, 1.5, 2];
+      }
+      setPlaybackRate(rate) {
+        this.rate = rate;
+      }
+      mute() {}
+      unMute() {}
+      getOptions() {
+        return ["captions"];
+      }
+      getOption(_module, option) {
+        return option === "tracklist" ? [{ languageCode: "en" }] : (this.caption ?? {});
+      }
+      setOption(_module, _option, track) {
+        this.caption = track;
+        this.frame.dataset["subtitle"] = track.languageCode ?? "";
       }
       seekTo(time) {
         this.time = time;
@@ -520,6 +695,12 @@ void test(
     assert.ok(requestedUrls.every((value) => value === `https://www.youtube.com/watch?v=${id}`));
 
     await bob.getByRole("button", { name: "Pause for room" }).waitFor();
+    await alice.getByLabel("Player settings", { exact: true }).click();
+    const subtitles = alice.getByRole("checkbox", { name: "Subtitles" });
+    await subtitles.check();
+    await alice.locator('.screen iframe[data-subtitle="en"]').waitFor();
+    await subtitles.uncheck();
+    await alice.locator('.screen iframe[data-subtitle=""]').waitFor();
     await alice.getByRole("slider", { name: "Volume" }).press("ArrowLeft");
     await alice
       .frameLocator(".screen iframe")

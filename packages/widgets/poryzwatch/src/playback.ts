@@ -1,4 +1,5 @@
 export const playbackEvent = "io.github.soguertler.poryzwatch.playback";
+export const playbackRates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export interface Playback {
   version: 2;
@@ -7,6 +8,7 @@ export interface Playback {
   itemId?: string;
   playing: boolean;
   position: number;
+  rate?: number;
   sentAt: number;
 }
 
@@ -73,7 +75,7 @@ export function readSnapshot(
 
   const content = event["content"];
   if (!record(content) || content["widgetId"] !== widgetId || content["version"] !== 2) return;
-  const { source: rawSource, playing, position, sentAt } = content;
+  const { source: rawSource, playing, position, sentAt, rate } = content;
   if (
     typeof playing !== "boolean" ||
     typeof position !== "number" ||
@@ -95,6 +97,7 @@ export function readSnapshot(
     source,
     playing,
     position,
+    ...(typeof rate === "number" && playbackRates.includes(rate) && { rate }),
     sentAt,
     eventId: event["event_id"],
     ...(typeof itemId === "string" && { itemId }),
@@ -109,5 +112,5 @@ export function latestSnapshot(current: Snapshot | undefined, incoming: Snapshot
 
 export function playbackPosition(state: Playback, now = Date.now(), duration = Infinity) {
   const elapsed = state.playing ? Math.max(0, now - state.sentAt) / 1000 : 0;
-  return Math.min(duration, state.position + elapsed);
+  return Math.min(duration, state.position + elapsed * (state.rate ?? 1));
 }
