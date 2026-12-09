@@ -15,6 +15,8 @@ docker run --rm -p 8080:80 messenger
 
 Open http://localhost:8080. For deployment on a non-localhost origin, serve Messenger behind HTTPS so browser storage and call media work. The GitHub Actions workflow publishes `ghcr.io/<owner>/<repository>:latest` and a commit-specific `sha-<commit>` tag on pushes to `main`.
 
+The container accepts HTTP/1.1 and cleartext HTTP/2 (h2c) on port 80. Enable HTTP/2 on the HTTPS reverse proxy to use it for browser connections.
+
 Host PoryZwatch on a separate HTTPS origin and register its URL in room settings. See the [standalone widget build instructions](packages/widgets/poryzwatch/README.md#build-and-install).
 
 ## Matrix client
