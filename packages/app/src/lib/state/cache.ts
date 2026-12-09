@@ -5,9 +5,10 @@ import { requireSession, withDatabase } from "./database";
 
 type RoomList = { joinedRooms: Room[]; invites: RoomInvite[] };
 type SavedRoomList = { revision: string; rooms: string; invites: string };
-const cursorLifetime = 5 * 60 * 1000;
-const cachedCursorPages = 48;
+const cursorLifetime = 7 * 24 * 60 * 60 * 1000;
+const cachedCursorPages = 256;
 const cursorPageBytes = 512 * 1024;
+const restorePageLimit = 12;
 const restoreEventLimit = 400;
 
 function diffRows(next: string, previous: string) {
@@ -130,7 +131,11 @@ function cursorPage(database: Database, account: string, room: string, cursor: s
 }
 
 export function readOlderHistory(account: string, room: string, cursor: string) {
-  return withDatabase((database) => cursorPage(database, account, room, cursor));
+  return withDatabase((database) => {
+    const page = cursorPage(database, account, room, cursor);
+    if (!page) return;
+    return extendHistory(database, account, room, page, new Set([cursor]));
+  });
 }
 
 export function saveOlderHistory(account: string, room: string, cursor: string, page: HistoryPage) {
@@ -179,26 +184,41 @@ function latestHistory(database: Database, account: string, room: string): Histo
   return { older: page["older"] as string | null, events };
 }
 
-export function readHistory(account: string, room: string): Promise<HistoryPage | undefined> {
-  return withDatabase((database) => {
-    const page = latestHistory(database, account, room);
-    if (!page) return;
-    let { older, events } = page;
-    const seen = new Set<string>();
-    const ids = new Set(events.map((event) => event.event_id));
-    while (older && !seen.has(older) && events.length < restoreEventLimit) {
-      seen.add(older);
-      const previous = cursorPage(database, account, room, older);
-      if (!previous || events.length + previous.events.length > restoreEventLimit) break;
-      const prefix = previous.events.filter((event) => {
+function extendHistory(
+  database: Database,
+  account: string,
+  room: string,
+  page: HistoryPage,
+  seen = new Set<string>(),
+): HistoryPage {
+  let { older } = page;
+  const chunks = [page.events];
+  const ids = new Set(page.events.map((event) => event.event_id));
+  while (
+    older &&
+    !seen.has(older) &&
+    ids.size < restoreEventLimit &&
+    chunks.length < restorePageLimit
+  ) {
+    const previous = cursorPage(database, account, room, older);
+    if (!previous || ids.size + previous.events.length > restoreEventLimit) break;
+    seen.add(older);
+    chunks.push(
+      previous.events.filter((event) => {
         if (ids.has(event.event_id)) return false;
         ids.add(event.event_id);
         return true;
-      });
-      events = [...prefix, ...events];
-      older = previous.older;
-    }
-    return { older, events };
+      }),
+    );
+    older = previous.older;
+  }
+  return { older: older && seen.has(older) ? null : older, events: chunks.reverse().flat() };
+}
+
+export function readHistory(account: string, room: string): Promise<HistoryPage | undefined> {
+  return withDatabase((database) => {
+    const page = latestHistory(database, account, room);
+    return page ? extendHistory(database, account, room, page) : undefined;
   });
 }
 
