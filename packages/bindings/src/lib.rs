@@ -187,10 +187,23 @@ impl MatrixClient {
 
     pub async fn start_dm(&self, user_id: &str) -> Result<String, JsError> {
         let user = UserId::parse(user_id.trim()).map_err(upstream)?;
-        let room = match self.client.get_dm_room(&user) {
-            Some(room) => room,
-            None => self.client.create_dm(&user).await.map_err(upstream)?,
-        };
+        let own = self
+            .client
+            .user_id()
+            .ok_or_else(|| JsError::new("Missing session"))?;
+        for room in self.client.get_dm_rooms(&user) {
+            let members = room
+                .members(matrix_sdk::RoomMemberships::ACTIVE)
+                .await
+                .map_err(upstream)?;
+            if members.len() == 2
+                && members.iter().any(|m| m.user_id() == own)
+                && members.iter().any(|m| m.user_id() == &*user)
+            {
+                return Ok(room.room_id().to_string());
+            }
+        }
+        let room = self.client.create_dm(&user).await.map_err(upstream)?;
         Ok(room.room_id().to_string())
     }
 
