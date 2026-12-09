@@ -177,8 +177,10 @@ impl MatrixClient {
         })
     }
     pub async fn rooms(&self) -> Result<String, JsError> {
-        room_activity::sync(&self.client).await.map_err(upstream)?;
-        self.cached_rooms().await
+        let notifications = room_activity::sync(&self.client).await.map_err(upstream)?;
+        let rooms: serde_json::Value =
+            serde_json::from_str(&self.cached_rooms().await?).map_err(upstream)?;
+        Ok(serde_json::json!({ "rooms": rooms, "notifications": notifications }).to_string())
     }
 
     pub async fn request_openid_token(&self) -> Result<String, JsError> {

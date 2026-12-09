@@ -156,4 +156,5 @@ export type Response =
   | { id: number; value: unknown }
   | { id: number; error: string; errcode?: string; httpStatus?: number }
   | { id: number; progress: WorkerRestoreStage }
-  | { rooms: RoomSnapshot };
+  | { rooms: RoomSnapshot }
+  | { notifications: string[] };

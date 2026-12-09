@@ -1,3 +1,4 @@
+import { DesktopNotificationSettings } from "@/components/default/sidebar/footer/desktop-notifications";
 import { useEffect, useState } from "react";
 import { Headphones, HeadphoneOff, LogOut, Mic, MicOff, Settings } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@messenger/shadcn/ui";
@@ -160,6 +161,7 @@ export function AccountBar({ call }: AccountBarProps) {
               {error}
             </p>
           )}
+          <DesktopNotificationSettings />
           <div className="flex justify-end border-t border-border pt-4">
             <Button type="button" variant="destructive" onClick={() => void logout()}>
               <LogOut aria-hidden /> Sign out

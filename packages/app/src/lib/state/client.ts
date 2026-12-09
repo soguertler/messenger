@@ -37,12 +37,17 @@ class WorkerConnection {
   >();
   private readonly listeners = new Set<() => void>();
   private rooms = emptyRooms;
+  private readonly notificationListeners = new Set<(rooms: string[]) => void>();
 
   constructor() {
     this.worker.onmessage = ({ data }: MessageEvent<Response>) => {
       if ("rooms" in data) {
         this.rooms = data.rooms;
         for (const listener of this.listeners) listener();
+        return;
+      }
+      if ("notifications" in data) {
+        for (const listener of this.notificationListeners) listener(data.notifications);
         return;
       }
       const pending = this.pending.get(data.id);
@@ -71,6 +76,11 @@ class WorkerConnection {
   subscribeRooms = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  };
+
+  subscribeNotifications = (listener: (rooms: string[]) => void) => {
+    this.notificationListeners.add(listener);
+    return () => this.notificationListeners.delete(listener);
   };
 
   close(message = "Messenger worker disconnected.") {
@@ -176,6 +186,8 @@ class SessionClient {
 
   getRooms = () => this.connection.getRooms();
   subscribeRooms = (listener: () => void) => this.connection.subscribeRooms(listener);
+  subscribeNotifications = (listener: (rooms: string[]) => void) =>
+    this.connection.subscribeNotifications(listener);
 
   selection(value?: Selection) {
     return this.connection.request<Selection | undefined>({

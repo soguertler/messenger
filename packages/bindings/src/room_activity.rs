@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use matrix_sdk::Client;
-use matrix_sdk::LoopCtrl;
 use matrix_sdk::config::SyncSettings;
+use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedTimelineEvent;
 use matrix_sdk::ruma::OwnedRoomId;
 use matrix_sdk::sync::SyncResponse;
 
@@ -68,12 +69,12 @@ async fn persist_removed_children(client: &Client, sync: &SyncResponse) -> matri
     Ok(())
 }
 
-fn update(activity: &mut RoomActivity, sync: SyncResponse) -> bool {
+fn update(activity: &mut RoomActivity, sync: &SyncResponse) -> bool {
     let mut changed = false;
     for id in sync.rooms.left.keys() {
         changed |= activity.remove(id).is_some();
     }
-    for (id, room) in sync.rooms.joined {
+    for (id, room) in &sync.rooms.joined {
         let newest = room
             .timeline
             .events
@@ -87,38 +88,55 @@ fn update(activity: &mut RoomActivity, sync: SyncResponse) -> bool {
             })
             .max();
         if let Some(stamp) = newest
-            && activity.get(&id).is_none_or(|previous| stamp > *previous)
+            && activity.get(id).is_none_or(|previous| stamp > *previous)
         {
-            activity.insert(id, stamp);
+            activity.insert(id.clone(), stamp);
             changed = true;
         }
     }
     changed
 }
 
-pub async fn sync(client: &Client) -> matrix_sdk::Result<()> {
+pub async fn sync(client: &Client) -> matrix_sdk::Result<Vec<OwnedRoomId>> {
     let settings = SyncSettings::default().timeout(Duration::from_secs(30));
-    if let Some(activity) = cached(client).await? {
-        client
-            .sync_with_result_callback(settings, |result| {
-                let mut activity = activity.clone();
-                async move {
-                    let response = result?;
-                    persist_removed_children(client, &response).await?;
-                    if update(&mut activity, response) {
-                        save(client, &activity).await?;
-                    }
-                    Ok(LoopCtrl::Break)
-                }
-            })
-            .await
-    } else {
+    let Some(mut activity) = cached(client).await? else {
         // Existing sessions need a timeline snapshot for rooms with no new events since
         // their last sync.
         let mut activity = RoomActivity::new();
         let response = client.sync_once(settings.full_state(true)).await?;
         persist_removed_children(client, &response).await?;
-        update(&mut activity, response);
-        save(client, &activity).await
+        update(&mut activity, &response);
+        save(client, &activity).await?;
+        return Ok(Vec::new());
+    };
+    let mut stream = Box::pin(client.sync_stream(settings).await);
+    let Some(response) = stream.next().await else {
+        return Ok(Vec::new());
+    };
+    let response = response?;
+    persist_removed_children(client, &response).await?;
+    if update(&mut activity, &response) {
+        save(client, &activity).await?;
     }
+    let own = client.user_id().map(|user| user.as_str());
+    Ok(response
+        .notifications
+        .into_iter()
+        .filter_map(|(room, notices)| {
+            let has_message = notices.iter().any(|notice| {
+                let RawAnySyncOrStrippedTimelineEvent::Sync(event) = &notice.event else {
+                    return false;
+                };
+                let kind = event.get_field::<String>("type").ok().flatten();
+                let sender = event.get_field::<String>("sender").ok().flatten();
+                sender.is_some()
+                    && sender.as_deref() != own
+                    && matches!(
+                        kind.as_deref(),
+                        Some("m.room.message" | "m.sticker" | "m.room.encrypted")
+                    )
+            });
+            has_message.then_some(room)
+        })
+        .collect())
 }

@@ -148,7 +148,7 @@ async function start(client: MatrixClient, server: string, activate = false) {
     let delay = 0;
     let changed = false;
     try {
-      const joinedRooms = await client.syncRooms();
+      const { rooms: joinedRooms, notifications } = await client.syncRoomChanges();
       const invites = await client.invitedRooms();
       if (active !== client) return;
       const roomRows = JSON.stringify(joinedRooms);
@@ -158,7 +158,12 @@ async function start(client: MatrixClient, server: string, activate = false) {
         changed = true;
       }
       changed ||= !snapshot.synced || Boolean(snapshot.error);
+      const notify = snapshot.synced && notifications.length > 0;
       snapshot = { joinedRooms, invites, synced: true, error: "" };
+      if (notify) {
+        publish();
+        report({ notifications });
+      }
       earlyRetryAvailable = true;
     } catch (error) {
       delay = 5000;

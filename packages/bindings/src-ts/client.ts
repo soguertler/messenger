@@ -167,7 +167,12 @@ export class MatrixClient {
     return this.raw.verify_with_recovery_key(key);
   }
   async syncRooms(): Promise<Room[]> {
-    return rooms.parse(JSON.parse(await this.raw.rooms()));
+    return (await this.syncRoomChanges()).rooms;
+  }
+  async syncRoomChanges() {
+    return z
+      .object({ rooms, notifications: z.string().array() })
+      .parse(JSON.parse(await this.raw.rooms()));
   }
   async cachedRooms(): Promise<Room[]> {
     return rooms.parse(JSON.parse(await this.raw.cached_rooms()));

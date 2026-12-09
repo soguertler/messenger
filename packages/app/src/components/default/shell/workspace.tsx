@@ -1,3 +1,4 @@
+import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 import { useMessengerSession } from "@/session-context";
 import { useState, useEffect, useSyncExternalStore, type ComponentType } from "react";
 import { Sidebar, type SidebarProps } from "@/components/default/sidebar";
@@ -53,6 +54,11 @@ export function Workspace({
     workspaceRooms(joinedRooms, spaceId);
   const spaceHome = !!space && !location.room;
   const selectedId = spaceHome ? "" : resolveSelection(location.room ?? "");
+  useDesktopNotifications(selectedId, (id) => {
+    const room = joinedRooms.find((entry) => entry.id === id);
+    if (!room) return;
+    go({ space: parentOf(id), room: id });
+  });
   function selectRoom(id: string) {
     go({ space: space?.id, room: id });
     const target = rooms.find((item) => item.id === id);
