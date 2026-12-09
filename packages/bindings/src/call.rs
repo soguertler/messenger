@@ -86,9 +86,18 @@ impl MatrixClient {
                     let room_id = room_id.clone();
                     async move {
                         let Some(info) = info else { return };
+                        if raw.json().get().len() > 8192 {
+                            return;
+                        }
                         let Ok(event) = raw.deserialize_as::<Value>() else {
                             return;
                         };
+                        if !matches!(
+                            event["type"].as_str(),
+                            Some("m.rtc.encryption_key" | "io.element.call.encryption_keys")
+                        ) {
+                            return;
+                        }
                         if event["content"]["room_id"].as_str() != Some(room_id.as_str()) {
                             return;
                         }
@@ -127,7 +136,14 @@ impl MatrixClient {
                         }
                         let device_id = device.device_id();
                         let confirmed = device.is_cross_signed_by_owner();
-                        queue.lock().unwrap().push_back(json!({
+                        let mut queue = queue.lock().unwrap();
+                        if queue.len() >= 256 {
+                            if queue.len() == 256 {
+                                queue.push_back(Value::Null);
+                            }
+                            return;
+                        }
+                        queue.push_back(json!({
                             "event_type": event["type"],
                             "content": event["content"],
                             "sender": info.sender,
@@ -243,8 +259,13 @@ impl CallBackend {
             .map_err(upstream)?;
         Ok(json!(page.chunk.iter().filter_map(call_event).collect::<Vec<_>>()).to_string())
     }
-    pub fn take_messages(&self) -> String {
-        json!(self.messages.lock().unwrap().drain(..).collect::<Vec<_>>()).to_string()
+    pub fn take_messages(&self) -> Result<String, JsError> {
+        let mut messages = self.messages.lock().unwrap();
+        if messages.len() > 256 {
+            messages.clear();
+            return Err(JsError::new("Call key queue overflow. Rejoin the call."));
+        }
+        Ok(json!(messages.drain(..).collect::<Vec<_>>()).to_string())
     }
     pub async fn encrypted(&self) -> Result<bool, JsError> {
         let state = self

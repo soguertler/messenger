@@ -912,6 +912,37 @@ impl<T: MatrixBackend + 'static> EncryptionManager<T> {
         self.ensure_key_distribution().await
     }
 
+    fn buffer_unmatched(&self, pending: PendingInboundKey) {
+        let now = self.timestamp_ms();
+        let mut waiting = self.keys_without_membership.lock().unwrap();
+        waiting.retain(|entry| now.saturating_sub(entry.key.creation_ts) < 30_000);
+        if now.saturating_sub(pending.key.creation_ts) >= 30_000 {
+            return;
+        }
+        waiting.retain(|entry| {
+            !(entry.origin == pending.origin
+                && entry.key.member_id == pending.key.member_id
+                && entry.key.key_index == pending.key.key_index)
+        });
+        if waiting
+            .iter()
+            .filter(|entry| entry.origin == pending.origin)
+            .count()
+            >= 8
+        {
+            if let Some(first) = waiting
+                .iter()
+                .position(|entry| entry.origin == pending.origin)
+            {
+                waiting.remove(first);
+            }
+        }
+        if waiting.len() >= 128 {
+            waiting.remove(0);
+        }
+        waiting.push(pending);
+    }
+
     /// Checks keys that arrived before their membership was known.
     async fn check_keys_without_membership(&self) {
         let keys_to_process = {
@@ -928,6 +959,9 @@ impl<T: MatrixBackend + 'static> EncryptionManager<T> {
         };
 
         for pending in keys_to_process {
+            if self.timestamp_ms().saturating_sub(pending.key.creation_ts) >= 30_000 {
+                continue;
+            }
             let membership = known_memberships
                 .iter()
                 .find(|m| m.member_id == pending.key.member_id);
@@ -939,7 +973,7 @@ impl<T: MatrixBackend + 'static> EncryptionManager<T> {
                     self.accept_verified_key(pending.key, &pending.origin, membership)
                         .await
                 }
-                None => self.keys_without_membership.lock().unwrap().push(pending),
+                None => self.buffer_unmatched(pending),
             }
         }
     }
@@ -1921,6 +1955,9 @@ impl<T: MatrixBackend + 'static> EncryptionManager<T> {
             return Ok(());
         }
 
+        if received.key_b64.len() > 64 || received.member_id.len() > 1024 {
+            return Ok(());
+        }
         let key_bytes = MEDIA_KEY_BASE64.decode(&received.key_b64).map_err(|e| {
             CommandError::SerializationError(format!("Failed to decode key: {}", e))
         })?;
@@ -1965,13 +2002,10 @@ impl<T: MatrixBackend + 'static> EncryptionManager<T> {
                     self.slot_id,
                     received.member_id
                 );
-                self.keys_without_membership
-                    .lock()
-                    .unwrap()
-                    .push(PendingInboundKey {
-                        key: inbound_key,
-                        origin: received.origin,
-                    });
+                self.buffer_unmatched(PendingInboundKey {
+                    key: inbound_key,
+                    origin: received.origin,
+                });
             }
         }
 
