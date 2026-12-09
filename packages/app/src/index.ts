@@ -132,6 +132,10 @@ export {
   type EventRenderer,
 } from "@/components/default/room/timeline";
 export { type SenderProps, Sender } from "@/components/default/room/timeline/sender";
+export {
+  type ReadIndicatorProps,
+  ReadIndicator,
+} from "@/components/default/room/timeline/read-indicator";
 export { type ShellProps, Shell } from "@/components/default/shell";
 export { type StartupProps, Startup } from "@/components/default/shell/startup";
 export { type LoginProps, Login } from "@/components/default/shell/login";

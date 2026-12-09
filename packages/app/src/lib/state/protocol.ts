@@ -64,6 +64,7 @@ export const reads = [
   "requestOpenIdToken",
   "resolveRoomAlias",
   "retryDecryption",
+  "readReceipts",
   "roomAvatar",
   "roomMembers",
   "roomWidgetAvatar",
@@ -145,6 +146,7 @@ export type Request =
   | { type: "setMediaPackOrder"; room: string; kind: PackKind; keys: string[] }
   | { type: "setSoundOrder"; room: string; pack: string; keys: string[] }
   | { type: "cachedHistory"; room: string }
+  | { type: "markRead"; room: string; event: string }
   | { type: "timeline"; room: string; port: MessagePort }
   | { type: "uploadWidgetFile"; file: Blob }
   | { type: "widget"; args: Parameters<MatrixClient["startRoomWidget"]>; port: MessagePort }

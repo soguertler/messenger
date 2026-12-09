@@ -53,6 +53,7 @@ export function MessageEvent({
           reactions={item.reactions}
           toggleReaction={item.toggleReaction}
           outgoing={item.outgoing}
+          readIndicator={item.readIndicator}
           components={components}
         />
       ))}
@@ -65,13 +66,17 @@ const MessageRow = memo(function MessageRow({
   reactions = [],
   toggleReaction,
   outgoing,
+  readIndicator,
   components: {
     MessageActions: Actions = MessageActions,
     Reactions: ReactionsView = Reactions,
     TextMessage: Text = TextMessage,
     AttachmentMessage: Attachment = AttachmentMessage,
   } = {},
-}: Pick<EventItemProps, "event" | "reactions" | "toggleReaction" | "outgoing"> &
+}: Pick<
+  EventItemProps,
+  "event" | "reactions" | "toggleReaction" | "outgoing" | "readIndicator"
+> &
   Pick<MessageEventProps, "components">) {
   const { Button } = useMessengerComponents();
   const [reactionError, setReactionError] = useState("");
@@ -119,6 +124,7 @@ const MessageRow = memo(function MessageRow({
         </small>
       )}
       <ReactionsView reactions={reactions} onReact={onReact} />
+      {readIndicator}
       {reactionError && <p role="alert">{reactionError}</p>}
     </div>
   );

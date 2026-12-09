@@ -32,6 +32,32 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
     newest.current = history.events.at(-1)?.event_id;
   }, [history.events]);
 
+  const [live, setLive] = useState(false);
+  const [receiptRevision, setReceiptRevision] = useState(0);
+  const [readReceipts, setReadReceipts] = useState<Record<string, string>>({});
+  const latestEventId = history.events.at(-1)?.event_id;
+  const fetchReceipts = useEffectEvent(() =>
+    client.readReceipts(
+      roomId,
+      history.events.slice(-40).map(({ event_id }) => event_id),
+    ),
+  );
+  useEffect(() => {
+    if (!latestEventId) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void fetchReceipts()
+        .then((receipts) => {
+          if (active) setReadReceipts(receipts);
+        })
+        .catch(() => {});
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [latestEventId, receiptRevision]);
+
   const [readError, setReadError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -78,6 +104,8 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
             events: mergeEvents(current.events, page.events),
             older: anchor ? current.older : page.older,
           }));
+          setLive(true);
+          setReceiptRevision((revision) => revision + 1);
           setReadError("");
         }
       } catch (error) {
@@ -121,6 +149,8 @@ export function useRoomHistory(client: MatrixClient, roomId: string) {
     rawEvents: localEvents.length ? [...timeline.raw, ...localEvents] : timeline.raw,
     outgoing,
     eventKeys,
+    readReceipts,
+    readEventId: live ? latestEventId : undefined,
     sendMessage: (body: string, format: () => Promise<string | undefined>) =>
       store.send(body, format),
     ...reactionControls,

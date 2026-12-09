@@ -1,5 +1,13 @@
-import { useRef, useLayoutEffect, Fragment, type ComponentType, type ReactNode } from "react";
+import {
+  useRef,
+  useLayoutEffect,
+  Fragment,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { useMessengerComponents } from "@/globals";
+import { useMarkTimelineRead } from "@/hooks/use-mark-timeline-read";
+import type { ReadIndicatorProps } from "@/components/default/room/timeline/read-indicator";
 import { useTimelineScroll } from "@/hooks/use-timeline-scroll";
 import type { OutgoingStatus } from "@/hooks/use-outgoing-messages";
 import {
@@ -38,6 +46,7 @@ export interface EventItemProps {
   reactions?: readonly Reaction[] | undefined;
   toggleReaction?: ((eventId: string, key: string) => Promise<void>) | undefined;
   outgoing?: OutgoingStatus | undefined;
+  readIndicator?: ReactNode;
   eventKey?: string | undefined;
   avatarComponents?: SenderProps["components"] & { Sender?: ComponentType<SenderProps> };
 }
@@ -54,11 +63,15 @@ export interface TimelineProps {
   toggleReaction?: EventItemProps["toggleReaction"];
   outgoing?: ReadonlyMap<string, OutgoingStatus> | undefined;
   eventKeys?: ReadonlyMap<string, string> | undefined;
+  readReceipts?: Readonly<Record<string, string>>;
+  readEventId?: string | undefined;
+  markRead?: (event: string) => Promise<void>;
   hasOlder?: boolean;
   loadingOlder?: boolean;
   olderError?: string;
   loadOlder?: () => void;
   components?: {
+    ReadIndicator?: ComponentType<ReadIndicatorProps>;
     DateSeparator?: ComponentType<DateSeparatorProps> | null;
     Sender?: ComponentType<SenderProps>;
     UserAvatar?: ComponentType<UserAvatarProps>;
@@ -105,9 +118,48 @@ function useGroupKeys(groups: EventGroup[], eventKeys: TimelineProps["eventKeys"
   return keys;
 }
 
+const messageTypes = new Set<string>([
+  DefaultEventType.RoomMessage,
+  DefaultEventType.RoomEncrypted,
+  DefaultEventType.Sticker,
+]);
+
+function groupReaders(
+  groups: EventGroup[],
+  events: readonly TimelineEvent[],
+  receipts: Readonly<Record<string, string>>,
+) {
+  const readers = new Map<string, string[]>();
+  const targets = new Map<string, string[]>();
+  for (const [user, event] of Object.entries(receipts)) {
+    const users = targets.get(event) ?? [];
+    users.push(user);
+    targets.set(event, users);
+  }
+  if (!targets.size) return readers;
+  const messages = new Set(
+    groups.flatMap(({ first, consecutive }) =>
+      [first, ...(consecutive ?? [])]
+        .filter(({ type }) => messageTypes.has(type))
+        .map(({ event_id }) => event_id),
+    ),
+  );
+  let message: string | undefined;
+  for (const { event_id } of events) {
+    if (messages.has(event_id)) message = event_id;
+    const users = targets.get(event_id);
+    if (!message || !users) continue;
+    const group = readers.get(message) ?? [];
+    group.push(...users);
+    readers.set(message, group);
+  }
+  return readers;
+}
+
 export function Timeline(props: TimelineProps) {
   const { events, components = {}, olderError, loadOlder } = props;
   const { viewport, list, top, onScroll } = useTimelineScroll(props);
+  useMarkTimelineRead(viewport, props.readEventId, props.markRead);
   const { Button } = useMessengerComponents();
   const { DateSeparator: Separator = DateSeparator, Fallback } = components;
   const renderers: EventRenderers = { ...defaultRenderers, ...components.renderers };
@@ -121,6 +173,10 @@ export function Timeline(props: TimelineProps) {
       : groupEvents(visible, renderers, Fallback),
   );
   const keys = useGroupKeys(groups, props.eventKeys);
+  const readers =
+    props.readReceipts && !props.debugEvents
+      ? groupReaders(groups, props.rawEvents ?? events, props.readReceipts)
+      : undefined;
   const today = new Date();
   return (
     <div className="timeline relative" ref={viewport} onScroll={onScroll}>
@@ -155,6 +211,7 @@ export function Timeline(props: TimelineProps) {
                   toggleReaction={props.toggleReaction}
                   outgoing={props.outgoing}
                   eventKeys={props.eventKeys}
+                  readers={readers}
                 />
               </Fragment>
             );

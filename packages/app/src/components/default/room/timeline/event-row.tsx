@@ -1,3 +1,4 @@
+import { ReadIndicator } from "@/components/default/room/timeline/read-indicator";
 import type { EventGroup } from "@/components/default/room/timeline/group-events";
 import { Sender } from "@/components/default/room/timeline/sender";
 import type { EventItemProps, TimelineProps } from "@/components/default/room/timeline";
@@ -7,6 +8,7 @@ interface EventRowProps extends Pick<
   "components" | "reactions" | "toggleReaction" | "outgoing" | "eventKeys"
 > {
   group: EventGroup;
+  readers?: ReadonlyMap<string, readonly string[]> | undefined;
 }
 export function EventRow({
   group: { first, consecutive, Renderer },
@@ -15,10 +17,15 @@ export function EventRow({
   toggleReaction,
   outgoing,
   eventKeys,
+  readers,
 }: EventRowProps) {
-  const { Sender: SenderView = Sender } = components;
+  const { Sender: SenderView = Sender, ReadIndicator: Indicator = ReadIndicator } = components;
   function itemProps(event: TimelineEvent): EventItemProps {
+    const users = readers?.get(event.event_id);
     return {
+      readIndicator: users?.length ? (
+        <Indicator readers={users} components={components} />
+      ) : undefined,
       event,
       eventKey: eventKeys?.get(event.event_id),
       avatarComponents: components,
@@ -28,15 +35,14 @@ export function EventRow({
       sender: <SenderView components={components} userId={event.sender} />,
     };
   }
+  const item = itemProps(first);
   return (
     <li
       data-event-id={first.event_id}
       data-group-end={consecutive?.at(-1)?.event_id ?? first.event_id}
     >
-      <Renderer
-        {...itemProps(first)}
-        {...(consecutive && { consecutive: consecutive.map(itemProps) })}
-      />
+      <Renderer {...item} {...(consecutive && { consecutive: consecutive.map(itemProps) })} />
+      {first.type !== "m.room.message" && item.readIndicator}
     </li>
   );
 }

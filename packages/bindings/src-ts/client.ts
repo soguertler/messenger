@@ -266,10 +266,20 @@ export class MatrixClient {
     );
   }
 
+  async readReceipts(roomId: string, eventIds: string[]) {
+    const json = await this.raw.read_receipts(roomId, JSON.stringify(eventIds));
+    return z.record(z.string(), z.string()).parse(JSON.parse(json));
+  }
+
+  async markRead(roomId: string, eventId: string) {
+    await this.raw.mark_read(roomId, eventId);
+  }
+
   // A null batch requests a snapshot, both on subscription and after a sync gap.
   async *timelineUpdates(
     roomId: string,
     signal: AbortSignal,
+    onReceiptsChanged?: () => void,
   ): AsyncGenerator<TimelineEvent[] | null> {
     const stream = this.raw.room_timeline(roomId);
     const close = () => stream.close();
@@ -280,7 +290,12 @@ export class MatrixClient {
       while (!signal.aborted) {
         const json = await stream.next_batch();
         if (json === undefined || signal.aborted) return;
-        yield events.nullable().parse(JSON.parse(json));
+        const batch = z
+          .object({ events, receiptsChanged: z.boolean() })
+          .nullable()
+          .parse(JSON.parse(json));
+        if (batch?.receiptsChanged) onReceiptsChanged?.();
+        if (!batch || batch.events.length) yield batch?.events ?? null;
       }
     } finally {
       signal.removeEventListener("abort", close);

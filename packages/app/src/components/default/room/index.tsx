@@ -11,7 +11,7 @@ import { RoomCall, type RoomCallProps } from "@/components/default/room/call";
 import { BugIcon, MessageSquare, SettingsIcon } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { Settings, type SettingsProps } from "@/components/default/room/settings";
-import { useId, useRef, useState, type ComponentType } from "react";
+import { useCallback, useId, useRef, useState, type ComponentType } from "react";
 import type { Room as MatrixRoom } from "@/lib/types";
 import { RoomHeader, type RoomHeaderProps } from "@/components/default/room/header";
 import { Composer, type ComposerProps } from "@/components/default/room/composer";
@@ -175,10 +175,14 @@ function ActiveRoom({
       }}
     />
   );
+  const markRead = useCallback(
+    (event: string) => client.markRead(room.id, event),
+    [client, room.id],
+  );
   const timeline = (
     <RoomProfilesContext.Provider value={profiles}>
       <EmojiRoomContext.Provider value={room.id}>
-        <TimelineView {...history} debugEvents={debugEvents} />
+        <TimelineView {...history} markRead={markRead} debugEvents={debugEvents} />
       </EmojiRoomContext.Provider>
     </RoomProfilesContext.Provider>
   );

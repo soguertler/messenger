@@ -1,3 +1,7 @@
+use matrix_sdk::ruma::EventId;
+use matrix_sdk::ruma::api::client::receipt::create_receipt;
+use matrix_sdk::ruma::events::receipt::ReceiptThread;
+use matrix_sdk::ruma::events::receipt::ReceiptType;
 use matrix_sdk::sync::RoomUpdate;
 use serde_json::json;
 use tokio::sync::Mutex;
@@ -33,6 +37,48 @@ impl MatrixClient {
         Ok(json!(decrypted).to_string())
     }
 
+    pub async fn read_receipts(&self, id: &str, events: &str) -> Result<String, JsError> {
+        let room = self.room(id)?;
+        let events: Vec<String> = serde_json::from_str(events).map_err(crate::upstream)?;
+        let mut readers = std::collections::BTreeMap::new();
+        for event_id in events.into_iter().rev().take(40) {
+            let event_id = EventId::parse(event_id).map_err(crate::upstream)?;
+            for thread in [ReceiptThread::Unthreaded, ReceiptThread::Main] {
+                for (user, _) in room
+                    .load_event_receipts(ReceiptType::Read, &thread, &event_id)
+                    .await
+                    .map_err(crate::upstream)?
+                {
+                    if Some(user.as_ref()) != self.client.user_id() {
+                        readers.entry(user).or_insert_with(|| event_id.clone());
+                    }
+                }
+            }
+        }
+        Ok(json!(readers).to_string())
+    }
+
+    pub async fn mark_read(&self, id: &str, event_id: &str) -> Result<(), JsError> {
+        let room = self.room(id)?;
+        let event_id = EventId::parse(event_id).map_err(crate::upstream)?;
+        if let Some(user) = self.client.user_id()
+            && let Some((current, _)) = room
+                .load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, user)
+                .await
+                .map_err(crate::upstream)?
+            && current == event_id
+        {
+            return Ok(());
+        }
+        room.send_single_receipt(
+            create_receipt::v3::ReceiptType::Read,
+            ReceiptThread::Unthreaded,
+            event_id,
+        )
+        .await
+        .map_err(crate::upstream)
+    }
+
     pub fn room_timeline(&self, room_id: &str) -> Result<RoomTimeline, JsError> {
         Ok(RoomTimeline {
             room: self.room(room_id)?,
@@ -58,6 +104,10 @@ impl RoomTimeline {
             };
             match update {
                 Ok(RoomUpdate::Joined { updates, .. }) => {
+                    let receipts_changed = updates.ephemeral.iter().any(|event| {
+                        event.get_field::<String>("type").ok().flatten().as_deref()
+                            == Some("m.receipt")
+                    });
                     let timeline = updates.timeline;
                     if timeline.limited {
                         return Some("null".into());
@@ -97,7 +147,13 @@ impl RoomTimeline {
                                 events.push(event.raw().clone());
                             }
                         }
-                        return Some(json!(events).to_string());
+                        return Some(
+                            json!({"events": events, "receiptsChanged": receipts_changed})
+                                .to_string(),
+                        );
+                    }
+                    if receipts_changed {
+                        return Some(json!({"events": [], "receiptsChanged": true}).to_string());
                     }
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => return Some("null".into()),

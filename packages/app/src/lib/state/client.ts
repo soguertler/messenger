@@ -211,16 +211,26 @@ class SessionClient {
     });
   }
 
-  async *timelineUpdates(room: string, signal: AbortSignal) {
+  markRead(room: string, event: string) {
+    return this.connection.request<void>({ type: "markRead", room, event });
+  }
+
+  async *timelineUpdates(room: string, signal: AbortSignal, onReceiptsChanged?: () => void) {
     if (signal.aborted) return;
     const { port1, port2 } = new MessageChannel();
     const stream = new ReadableStream<TimelineEvent[] | null>({
       start(controller) {
         port1.onmessage = ({
           data,
-        }: MessageEvent<{ batch?: TimelineEvent[] | null; error?: string; done?: boolean }>) => {
+        }: MessageEvent<{
+          batch?: TimelineEvent[] | null;
+          error?: string;
+          done?: boolean;
+          receiptsChanged?: boolean;
+        }>) => {
           if (data.error !== undefined) controller.error(new Error(data.error));
           else if (data.done) controller.close();
+          else if (data.receiptsChanged) onReceiptsChanged?.();
           else controller.enqueue(data.batch ?? null);
         };
         port1.onmessageerror = () => controller.error(new Error("Could not read the timeline."));

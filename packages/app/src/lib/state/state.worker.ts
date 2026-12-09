@@ -191,7 +191,10 @@ function timeline(client: MatrixClient, room: string, port: MessagePort) {
   port.onmessage = () => controller.abort();
   void (async () => {
     try {
-      for await (const batch of client.timelineUpdates(room, controller.signal)) {
+      const updates = client.timelineUpdates(room, controller.signal, () => {
+        port.postMessage({ receiptsChanged: true });
+      });
+      for await (const batch of updates) {
         if (batch?.length) await appendHistory(client.store, room, batch);
         port.postMessage({ batch });
       }
@@ -347,6 +350,8 @@ async function receive(id: number, request: Request) {
       return writeState(client.store, soundOrderKey(request.room, request.pack), request.keys);
     case "cachedHistory":
       return (await readHistory(client.store, request.room)) ?? client.cachedHistory(request.room);
+    case "markRead":
+      return client.markRead(request.room, request.event);
     case "timeline":
       return timeline(client, request.room, request.port);
     case "uploadWidgetFile":
