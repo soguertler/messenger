@@ -11,6 +11,8 @@ import type { CallControls } from "@/hooks/use-room-call";
 export interface SoundboardProps extends Pick<
   CallControls,
   | "playSound"
+  | "soundboardVolume"
+  | "setSoundboardVolume"
   | "members"
   | "soundVolumes"
   | "setSoundVolume"
@@ -30,6 +32,8 @@ export function Soundboard({
   triggerVariant = "outline",
   portalContainer,
   playSound,
+  soundboardVolume = 1,
+  setSoundboardVolume,
 }: SoundboardProps) {
   const { Button } = useMessengerComponents();
   const [open, setOpen] = useState(false);
@@ -56,6 +60,26 @@ export function Soundboard({
         className="max-h-[min(60dvh,var(--available-height),28rem)] w-88 max-w-[calc(100vw-1rem)] gap-3 overflow-y-auto p-3"
       >
         <PopoverTitle className="px-0.5">Soundboard</PopoverTitle>
+        {setSoundboardVolume && (
+          <label className="grid gap-1 px-0.5 text-xs">
+            <span className="flex items-center justify-between gap-2">
+              <span>Soundboard volume</span>
+              <span aria-hidden className="text-muted-foreground tabular-nums">
+                {Math.round(soundboardVolume * 100)}%
+              </span>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value={Math.round(soundboardVolume * 100)}
+              aria-valuetext={`${Math.round(soundboardVolume * 100)}%`}
+              className="w-full accent-primary"
+              onChange={(event) => setSoundboardVolume(event.currentTarget.valueAsNumber / 100)}
+            />
+          </label>
+        )}
         {populated.map(({ pack, sounds }) => {
           const name = packName(pack);
           const attribution = record(pack.content["pack"])["attribution"];

@@ -36,8 +36,7 @@ const server = await createServer({
         import { createSoundboard } from "@/lib/call/soundboard";
 
         const users = ["Alice", "Bob"];
-        const client = { memberProfile: async () => ({}) };
-        const components = { Soundboard: () => null };
+        const client = { memberProfile: async () => ({}), mediaPacks: async () => [] };
         const roster = new Map(users.map((user) => ["rtc:" + user, user]));
         const mixer = createVoiceOutput((identity) => roster.get(identity));
         const analysers = [];
@@ -97,6 +96,7 @@ const server = await createServer({
           const [mutedMembers, setMutedMembers] = useState(new Set());
           const [mutedSoundboards, setMutedSoundboards] = useState(new Set());
           const [volume, setOutput] = useState(1);
+          const [soundboardVolume, setSoundboardVolume] = useState(1);
           const audio = {
             voiceVolumes, mutedMembers, mutedSoundboards,
             setVoiceVolume(user, value) {
@@ -114,15 +114,21 @@ const server = await createServer({
           };
           return createElement(MessengerSessionContext.Provider, { value: { client } },
             createElement(CallStatus, {
-              roomId: "!fixture:test", roomName: "Call fixture", components,
+              roomId: "!fixture:test", roomName: "Call fixture",
               state: { phase: "connected", encrypted: false, muted: false },
               tiles: users.map((name) => ({
                 id: name, userId: name, name, local: false, speaking: false, screen: false,
               })),
               participantAudio: audio,
               output: volume,
+              soundboardVolume,
+              setSoundboardVolume(value) {
+                board.setSoundboardVolume(value);
+                setSoundboardVolume(value);
+              },
               setCallOutput(value) {
                 mixer.setOutput(value);
+                board.setOutput(value);
                 setOutput(value);
               },
             }),
@@ -185,6 +191,23 @@ try {
   await page.getByRole("slider", { name: "Call output volume" }).waitFor();
   assert.equal(await page.getByRole("slider").count(), 1);
   assert.equal(await page.getByRole("menuitemcheckbox").count(), 0);
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Soundboard", exact: true }).press("Enter");
+  const clipVolume = page.getByRole("slider", { name: "Soundboard volume" });
+  await clipVolume.press("Home");
+  await clipVolume.press("PageUp");
+  const clipGain = Number(await clipVolume.inputValue()) / 100;
+  assert.ok(clipGain > 0 && clipGain < 1);
+  await page.waitForFunction(async () => (await window.audioLevels())[2] === 0);
+  await page.evaluate(() => window.playSoundboard("Charlie"));
+  const [aliceWithClip, bobWithClip, quietClip] = await levels();
+  await clipVolume.press("End");
+  const [, , fullClip] = await levels();
+  assert.ok(fullClip > 0.1);
+  assert.ok(Math.abs(quietClip / fullClip - clipGain) < 0.03);
+  assert.ok(Math.abs(aliceWithClip / quieter - 1) < 0.05);
+  assert.ok(Math.abs(bobWithClip / bob - 1) < 0.03);
 } finally {
   await browser.close();
   await server.close();

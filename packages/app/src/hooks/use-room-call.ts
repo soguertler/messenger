@@ -35,6 +35,8 @@ export interface CallControls {
   pendingVideo: VideoSource | undefined;
   toggleCall: () => void;
   toggleMute: () => void;
+  soundboardVolume?: number;
+  setSoundboardVolume?: (volume: number) => void;
   participantAudio?: ParticipantAudioControls;
   noiseSuppression?: { enabled: boolean; toggle: () => void };
 }
@@ -44,6 +46,7 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   const audioContext = useRef<AudioContext>(undefined);
   const [members, setMembers] = useState<string[]>([]);
   const [output, setOutput] = useState(1);
+  const [soundboardVolume, setSoundboardVolume] = useState(1);
   const audibleVolume = useRef(1);
   const cueVolume = useRef(1);
   const [mutedMembers, setMutedMembers] = useState<ReadonlySet<string>>(() => new Set());
@@ -154,6 +157,7 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   function resetCall() {
     setMembers([]);
     setOutput(1);
+    setSoundboardVolume(1);
     audibleVolume.current = 1;
     setSoundVolumes({});
     setVoiceVolumes({});
@@ -237,6 +241,11 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     tiles,
     members,
     output,
+    soundboardVolume,
+    setSoundboardVolume(value) {
+      controls.current?.setSoundboardVolume(value);
+      setSoundboardVolume(value);
+    },
     soundVolumes,
     mutedMembers,
     setMemberMuted,

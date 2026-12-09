@@ -23,6 +23,7 @@ export interface CallSessionControls {
   setMemberMuted: (userId: string, muted: boolean) => void;
   setVoiceVolume: (userId: string, volume: number) => void;
   setSoundboardMuted: (userId: string, muted: boolean) => void;
+  setSoundboardVolume: (volume: number) => void;
   setOutput: (volume: number) => void;
   setMicrophoneMuted: (muted: boolean) => Promise<void>;
   setNoiseSuppression: (enabled: boolean) => void;
@@ -250,6 +251,7 @@ export async function runCall({
       setSoundboardMuted(userId, value) {
         board?.setMuted(userId, value);
       },
+      setSoundboardVolume: (volume) => board?.setSoundboardVolume(volume),
       setOutput(volume) {
         voice.setOutput(volume);
         board?.setOutput(volume);

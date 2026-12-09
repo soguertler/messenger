@@ -30,6 +30,8 @@ export function readSoundPacket(bytes: Uint8Array) {
 export function createSoundboard(client: MatrixClient, signal: AbortSignal, context: AudioContext) {
   const output = context.createGain();
   output.connect(context.destination);
+  let callVolume = 1;
+  let soundboardVolume = 1;
   const levels = new Map<string, number>();
   const muted = new Set<string>();
   const gains = new Map<string, GainNode>();
@@ -57,7 +59,12 @@ export function createSoundboard(client: MatrixClient, signal: AbortSignal, cont
   return {
     resume: () => context.resume(),
     setOutput(volume: number) {
-      output.gain.value = volume;
+      callVolume = volume;
+      output.gain.value = callVolume * soundboardVolume;
+    },
+    setSoundboardVolume(volume: number) {
+      soundboardVolume = volume;
+      output.gain.value = callVolume * soundboardVolume;
     },
     setVolume(userId: string, volume: number) {
       levels.set(userId, volume);
