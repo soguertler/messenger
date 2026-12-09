@@ -1,5 +1,12 @@
 import type { MatrixClient } from "@/lib/matrix";
-import { decodeSound, isMxc, record, soundBytes, type PackItem } from "@/lib/media-packs";
+import {
+  openSound,
+  soundSeconds,
+  isMxc,
+  record,
+  soundBytes,
+  type PackItem,
+} from "@/lib/media-packs";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -35,7 +42,7 @@ export function createSoundboard(client: MatrixClient, signal: AbortSignal, cont
   const levels = new Map<string, number>();
   const muted = new Set<string>();
   const gains = new Map<string, GainNode>();
-  const cache = new Map<string, Promise<AudioBuffer>>();
+  const cache = new Map<string, Promise<Blob>>();
   const senders = new Map<string, { last: number; active: number }>();
 
   function sound(url: string) {
@@ -43,7 +50,6 @@ export function createSoundboard(client: MatrixClient, signal: AbortSignal, cont
     if (existing) return existing;
     const pending = client
       .packMedia(url, soundBytes, AbortSignal.any([signal, AbortSignal.timeout(5000)]))
-      .then((file) => decodeSound(context, file))
       .catch((error: unknown) => {
         if (cache.get(url) === pending) cache.delete(url);
         throw error;
@@ -92,8 +98,12 @@ export function createSoundboard(client: MatrixClient, signal: AbortSignal, cont
       sender.last = now;
       sender.active++;
       let playing = false;
+      let clip: Awaited<ReturnType<typeof openSound>> | undefined;
       try {
-        const buffer = await sound(url);
+        clip = await openSound(
+          await sound(url),
+          AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        );
         if (
           signal.aborted ||
           output.gain.value === 0 ||
@@ -109,17 +119,35 @@ export function createSoundboard(client: MatrixClient, signal: AbortSignal, cont
           gain.connect(output);
           gains.set(userId, gain);
         }
-        const source = context.createBufferSource();
-        source.buffer = buffer;
+        const { audio, close } = clip;
+        const source = context.createMediaElementSource(audio);
         source.connect(gain);
-        source.onended = () => {
+        let ended = false;
+        const stop = () => {
+          if (ended) return;
+          ended = true;
+          clearTimeout(timer);
+          signal.removeEventListener("abort", stop);
+          close();
           source.disconnect();
           sender.active--;
         };
-        source.start();
+        const timer = setTimeout(stop, soundSeconds * 1000);
+        signal.addEventListener("abort", stop, { once: true });
+        audio.onended = stop;
+        audio.onerror = stop;
         playing = true;
+        try {
+          await audio.play();
+        } catch (error) {
+          stop();
+          throw error;
+        }
       } finally {
-        if (!playing) sender.active--;
+        if (!playing) {
+          clip?.close();
+          sender.active--;
+        }
       }
     },
   };

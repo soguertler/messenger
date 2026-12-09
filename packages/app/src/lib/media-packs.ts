@@ -79,9 +79,40 @@ export function packItems(
   });
 }
 
-export async function decodeSound(context: BaseAudioContext, file: Blob) {
-  if (file.size > soundBytes) throw new Error("Sounds must be 1 MiB or smaller.");
-  const buffer = await context.decodeAudioData(await file.arrayBuffer());
-  if (buffer.duration > soundSeconds) throw new Error("Sounds must be 15 seconds or shorter.");
-  return buffer;
+export async function openSound(file: Blob, signal: AbortSignal) {
+  if (!file.size || file.size > soundBytes) throw new Error("Sounds must be 1 MiB or smaller.");
+  signal.throwIfAborted();
+  const audio = new Audio();
+  const url = URL.createObjectURL(file);
+  const close = () => {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    URL.revokeObjectURL(url);
+  };
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const listeners = new AbortController();
+      const finish = (error?: Error) => {
+        listeners.abort();
+        if (error) reject(error);
+        else resolve();
+      };
+      audio.addEventListener("loadedmetadata", () => finish(), { signal: listeners.signal });
+      audio.addEventListener("error", () => finish(new Error("Unsupported sound file.")), {
+        signal: listeners.signal,
+      });
+      signal.addEventListener("abort", () => finish(new Error("Sound loading cancelled.")), {
+        signal: listeners.signal,
+      });
+      audio.preload = "metadata";
+      audio.src = url;
+    });
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.duration > soundSeconds)
+      throw new Error("Sounds must be 15 seconds or shorter.");
+    return { audio, close };
+  } catch (error) {
+    close();
+    throw error;
+  }
 }

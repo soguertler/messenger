@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PackKind, SoundIcon } from "@messenger/bindings/client";
 import { useMessengerSession } from "@/session-context";
 import { failure } from "@/lib/matrix";
-import { decodeSound, packItems, shortcodePattern, type OrderedMediaPack } from "@/lib/media-packs";
+import { openSound, packItems, shortcodePattern, type OrderedMediaPack } from "@/lib/media-packs";
 
 function move<T>(items: T[], from: number, to: number) {
   if (from < 0 || to < 0 || from === to) return;
@@ -131,8 +131,9 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
           : description;
         let duration: number | undefined;
         if (kind === "sound") {
-          const buffer = await decodeSound(new OfflineAudioContext(1, 1, 48000), file);
-          duration = Math.round(buffer.duration * 1000);
+          const sound = await openSound(file, AbortSignal.timeout(5000));
+          duration = Math.round(sound.audio.duration * 1000);
+          sound.close();
         } else if (
           !/^image\/(png|jpeg|gif|webp|avif)$/.test(file.type) ||
           file.size > 5 * 1024 * 1024
