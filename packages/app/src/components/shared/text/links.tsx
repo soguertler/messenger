@@ -9,7 +9,14 @@ export interface TextLinkProps {
   title?: string | undefined;
 }
 
-export function matrixPattern(reference: RegExp, uri: RegExp): MarkdownTextPattern {
+const serverName = String.raw`(?:\[[a-f0-9:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?`;
+
+export function matrixPattern(localpart: string, uriKind: string): MarkdownTextPattern {
+  const reference = new RegExp(
+    String.raw`(?<![\p{L}\p{N}_/@#])(?:${localpart}):${serverName}(?![\p{L}\p{N}_-])`,
+    "giu",
+  );
+  const uri = new RegExp(String.raw`(?<![\p{L}\p{N}_:/])matrix:(?:${uriKind})/[^\s<>"(),]+`, "giu");
   return function* (text) {
     for (const match of text.matchAll(reference)) {
       yield {

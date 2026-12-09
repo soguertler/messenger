@@ -7,10 +7,10 @@ export interface RoomLinkProps extends TextLinkProps {
   target: MatrixRoomTarget;
 }
 
-const roomReferencePattern =
-  /(?<![\p{L}\p{N}_/@#])(?:#[^\s:#<>"()[\]{},\0\p{Cs}]+|![a-z0-9_-]+):(?:\[[a-f0-9:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?(?![\p{L}\p{N}_-])/giu;
-const roomUriPattern = /(?<![\p{L}\p{N}_:/])matrix:(?:r|room|roomid)\/[^\s<>"(),]+/giu;
-const findRoomLinks = matrixPattern(roomReferencePattern, roomUriPattern);
+const findRoomLinks = matrixPattern(
+  String.raw`#[^\s:#<>"()[\]{},\0\p{Cs}]+|![a-z0-9_-]+`,
+  "r|room|roomid",
+);
 
 export function RoomLink(props: RoomLinkProps) {
   return <MatrixLink {...props} />;

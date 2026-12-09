@@ -1,6 +1,7 @@
-import type { ComponentType, ReactNode } from "react";
-import { autolinkMarkdown, markdownLinkUrl, type MarkdownTextPattern } from "@/lib/linkify-message";
-import Markdown, { type Components, type Options } from "react-markdown";
+import { Component, type ComponentType, type ReactNode } from "react";
+import { autolinkMarkdown, type MarkdownTextPattern } from "@/lib/linkify-message";
+import { matrixLinkTarget } from "@/lib/matrix-link";
+import Markdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { EmailLink, registerEmailLink } from "@/components/shared/text/email-link";
@@ -97,6 +98,95 @@ export interface MatrixMarkdownProps {
   };
 }
 
+function renderFirst<Props>(
+  props: Props,
+  renderers: readonly (((props: Props) => ReactNode) | undefined)[],
+  fallback: ReactNode,
+) {
+  for (const render of renderers) {
+    const result = render?.(props);
+    if (result !== undefined) return result;
+  }
+  return fallback;
+}
+
+function safeMarkdownUrl(url: string, key: string) {
+  if (key === "src") return isMxc(url) ? url : "";
+  if (key !== "href") return "";
+  return /^matrix:/i.test(url) && matrixLinkTarget(url) ? url : defaultUrlTransform(url);
+}
+
+function markdownOptions(
+  registrations: readonly MatrixMarkdownExtension[],
+  formatted: boolean,
+): Options {
+  const patterns = [...new Set(registrations.flatMap(({ find }) => (find ? [find] : [])))];
+  const remarkPlugins = registrations.flatMap((extension) => extension.remarkPlugins ?? []);
+  const rehypePlugins = registrations.flatMap((extension) => extension.rehypePlugins ?? []);
+  const htmlPlugins: NonNullable<Options["rehypePlugins"]> = [
+    ...(formatted ? [rehypeRaw] : []),
+    [autolinkMarkdown, patterns],
+    ...rehypePlugins,
+  ];
+  if (formatted || remarkPlugins.length || rehypePlugins.length)
+    htmlPlugins.push([rehypeSanitize, emojiSchema]);
+  const elementComponents: Components = Object.assign(
+    {},
+    ...registrations.map((extension) => extension.components).reverse(),
+  );
+  const allowedElements = [
+    ...elements,
+    ...Object.keys(elementComponents).filter((tag) => defaultSchema.tagNames?.includes(tag)),
+  ];
+
+  const links = registrations.map(({ renderLink }) => renderLink);
+  const images = registrations.map(({ renderImage }) => renderImage);
+  return {
+    allowedElements,
+    unwrapDisallowed: true,
+    remarkPlugins: formatted ? [formattedHtml, ...remarkPlugins] : remarkPlugins,
+    rehypePlugins: htmlPlugins,
+    skipHtml: !formatted,
+    urlTransform: safeMarkdownUrl,
+    components: {
+      a({ href, children, title }) {
+        const fallback = (
+          <a href={href} title={title}>
+            {children}
+          </a>
+        );
+        return href ? renderFirst({ href, children, title }, links, fallback) : fallback;
+      },
+      img({ node, src, alt, title }) {
+        const fallback = alt ? <span>{alt}</span> : null;
+        if (!isMxc(src)) return fallback;
+        return renderFirst(
+          {
+            url: src,
+            alt: alt ?? "Custom emoji",
+            title,
+            formatted,
+            marked: Object.hasOwn(node?.properties ?? {}, "dataMxEmoticon"),
+          },
+          images,
+          fallback,
+        );
+      },
+      ...elementComponents,
+    },
+  };
+}
+
+class MessageBoundary extends Component<{ children: ReactNode; fallback: string }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 export function MatrixMarkdown({
   text,
   formatted = false,
@@ -120,24 +210,6 @@ export function MatrixMarkdown({
     registerWebLink(Web, openWebLinksInNewTab),
     registerEmoji(Emoji),
   ];
-  const patterns = [...new Set(registrations.flatMap(({ find }) => (find ? [find] : [])))];
-  const remarkPlugins = registrations.flatMap((extension) => extension.remarkPlugins ?? []);
-  const rehypePlugins = registrations.flatMap((extension) => extension.rehypePlugins ?? []);
-  const htmlPlugins: NonNullable<Options["rehypePlugins"]> = [
-    ...(formatted ? [rehypeRaw] : []),
-    [autolinkMarkdown, patterns],
-    ...rehypePlugins,
-  ];
-  if (formatted || remarkPlugins.length || rehypePlugins.length)
-    htmlPlugins.push([rehypeSanitize, emojiSchema]);
-  const elementComponents: Components = Object.assign(
-    {},
-    ...registrations.map((extension) => extension.components).reverse(),
-  );
-  const allowedElements = [
-    ...elements,
-    ...Object.keys(elementComponents).filter((tag) => defaultSchema.tagNames?.includes(tag)),
-  ];
 
   return (
     <div
@@ -145,51 +217,9 @@ export function MatrixMarkdown({
       data-formatted={formatted || undefined}
       title={title}
     >
-      <Markdown
-        allowedElements={allowedElements}
-        unwrapDisallowed
-        remarkPlugins={formatted ? [formattedHtml, ...remarkPlugins] : remarkPlugins}
-        rehypePlugins={htmlPlugins}
-        skipHtml={!formatted}
-        urlTransform={(url, key) => {
-          if (key === "src") return isMxc(url) ? url : "";
-          return key === "href" ? markdownLinkUrl(url) : "";
-        }}
-        components={{
-          a({ href, children, title }) {
-            if (href) {
-              for (const { renderLink } of registrations) {
-                const rendered = renderLink?.({ href, children, title });
-                if (rendered !== undefined) return rendered;
-              }
-            }
-            return (
-              <a href={href} title={title}>
-                {children}
-              </a>
-            );
-          },
-          img({ node, src, alt, title }) {
-            if (isMxc(src)) {
-              const marked = Object.hasOwn(node?.properties ?? {}, "dataMxEmoticon");
-              for (const { renderImage } of registrations) {
-                const rendered = renderImage?.({
-                  url: src,
-                  alt: alt ?? "Custom emoji",
-                  title,
-                  formatted,
-                  marked,
-                });
-                if (rendered !== undefined) return rendered;
-              }
-            }
-            return alt ? <span>{alt}</span> : null;
-          },
-          ...elementComponents,
-        }}
-      >
-        {text}
-      </Markdown>
+      <MessageBoundary key={text} fallback={text}>
+        <Markdown {...markdownOptions(registrations, formatted)}>{text}</Markdown>
+      </MessageBoundary>
     </div>
   );
 }

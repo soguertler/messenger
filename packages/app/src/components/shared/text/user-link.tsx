@@ -7,10 +7,7 @@ export interface UserLinkProps extends TextLinkProps {
   target: MatrixUserTarget;
 }
 
-const userReferencePattern =
-  /(?<![\p{L}\p{N}_/@#])@[a-z0-9._=+/-]+:(?:\[[a-f0-9:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?(?![\p{L}\p{N}_-])/giu;
-const userUriPattern = /(?<![\p{L}\p{N}_:/])matrix:(?:u|user)\/[^\s<>"(),]+/giu;
-const findUserLinks = matrixPattern(userReferencePattern, userUriPattern);
+const findUserLinks = matrixPattern(String.raw`@[a-z0-9._=+/-]+`, "u|user");
 
 export function UserLink(props: UserLinkProps) {
   return <MatrixLink {...props} />;
