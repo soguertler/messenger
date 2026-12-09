@@ -60,6 +60,7 @@ const server = await createServer({
           async *timelineUpdates() {},
           roomWidgets: async () => ({ widgets: [widget], canEdit: false }),
           widgetPermission: async (_room, _id, _url, permission) => {
+            if (permission && window.failPermissionWrite) throw new Error("Storage unavailable");
             if (permission) savedPermission = permission;
             return savedPermission;
           },
@@ -144,7 +145,8 @@ const server = await createServer({
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
   await server.listen();
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   page.on("pageerror", (error) => console.error(error));
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(30000);
@@ -325,6 +327,23 @@ try {
   await media.press("Space");
   await page.getByRole("button", { name: "Load widget" }).click();
   await widget.contentFrame().getByText("Upload denied", { exact: true }).waitFor();
+
+  const otherTab = await context.newPage();
+  await otherTab.route("https://widget.test/**", (route) => route.fulfill({ body: "" }));
+  await otherTab.goto(page.url());
+  await otherTab.getByRole("button", { name: "Video room", exact: true }).click();
+  await otherTab.getByRole("button", { name: "Choose widgets" }).click();
+  await otherTab.getByRole("button", { name: "Widget fixture", exact: true }).click();
+  await otherTab.keyboard.press("Escape");
+  await otherTab.getByRole("button", { name: "Load widget" }).click();
+  await widget.waitFor({ state: "detached" });
+  await otherTab.close();
+  await page.evaluate(() => {
+    window.failPermissionWrite = true;
+  });
+  await page.getByRole("button", { name: "Load widget" }).click();
+  await page.getByRole("alert").filter({ hasText: "Could not save widget permissions" }).waitFor();
+  assert.equal(await widget.count(), 0);
 } finally {
   await browser.close();
   await server.close();

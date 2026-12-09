@@ -107,11 +107,15 @@ function WidgetTileContent({
   const [grant, setGrant] = useState<WidgetPermissions>(noPermissions);
   const [loadingPermission, setLoadingPermission] = useState(true);
   const [capabilities, setCapabilities] = useState<WidgetCapabilityReport>();
+  const [writerId] = useState(() => crypto.randomUUID());
+  const revision = useRef(0);
+  const [saving, setSaving] = useState(false);
   const discovering = useRef(false);
   const [error, setError] = useState("");
   const ref = useRef<HTMLIFrameElement>(null);
   const permissionId = useId();
   const { id, url, waitForLoad, name } = widget;
+  const channelName = JSON.stringify(["messenger.widgetPermission", client.store, roomId, id, url]);
   const requested = requestedWidgetPermissions(capabilities?.requested ?? []);
   const options = permissionOptions.filter(({ key }) => requested.has(key));
   const capabilityList = capabilities
@@ -120,6 +124,15 @@ function WidgetTileContent({
 
   useEffect(() => {
     let active = true;
+    const channel = new BroadcastChannel(channelName);
+    channel.onmessage = (event) => {
+      if (event.data === writerId) return;
+      revision.current++;
+      active = false;
+      setAccess(undefined);
+      setGrant(noPermissions);
+      setLoadingPermission(false);
+    };
     void client
       .widgetPermission(roomId, id, url)
       .then((permission) => {
@@ -134,8 +147,10 @@ function WidgetTileContent({
       });
     return () => {
       active = false;
+      revision.current++;
+      channel.close();
     };
-  }, [client, roomId, id, url]);
+  }, [client, roomId, id, url, channelName, writerId]);
 
   useEffect(() => {
     const frame = ref.current;
@@ -323,13 +338,26 @@ function WidgetTileContent({
                     type="button"
                     size="sm"
                     className="flex-1"
-                    onClick={() => {
+                    disabled={saving}
+                    onClick={async () => {
                       const next = { ...noPermissions };
                       for (const { key } of options) next[key] = grant[key];
                       discovering.current = capabilities === undefined;
-                      void client.widgetPermission(roomId, id, url, next).catch(() => undefined);
-                      setGrant(next);
-                      setAccess(next);
+                      const version = revision.current;
+                      setSaving(true);
+                      try {
+                        await client.widgetPermission(roomId, id, url, next);
+                        const channel = new BroadcastChannel(channelName);
+                        channel.postMessage(writerId);
+                        channel.close();
+                        if (revision.current !== version) return;
+                        setGrant(next);
+                        setAccess(next);
+                      } catch (cause) {
+                        setError("Could not save widget permissions. " + failure(cause));
+                      } finally {
+                        setSaving(false);
+                      }
                     }}
                   >
                     Load widget
