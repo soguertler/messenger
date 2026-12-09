@@ -1,4 +1,11 @@
-import { useRef, useState, type FormEvent, type MouseEvent } from "react";
+import {
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
 import type { PackKind, SoundIcon } from "@messenger/bindings/client";
 import {
@@ -23,10 +30,67 @@ export interface PackEditorProps {
 
 type PackAction = "create" | "upload" | "delete";
 
+function useReorder(keys: string[], blocked: boolean, move: (from: string, to: string) => void) {
+  const [dragged, setDragged] = useState<string>();
+  const [target, setTarget] = useState<string>();
+
+  function clear() {
+    setDragged(undefined);
+    setTarget(undefined);
+  }
+
+  return {
+    row(key: string) {
+      return {
+        "data-drop-target": !blocked && dragged !== undefined && target === key,
+        onDragOver(event: DragEvent<HTMLLIElement>) {
+          if (blocked || dragged === undefined || dragged === key) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          setTarget(key);
+        },
+        onDragLeave(event: DragEvent<HTMLLIElement>) {
+          if (
+            event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)
+          )
+            return;
+          setTarget((current) => (current === key ? undefined : current));
+        },
+        onDrop(event: DragEvent<HTMLLIElement>) {
+          if (blocked || dragged === undefined) return;
+          event.preventDefault();
+          move(dragged, key);
+          clear();
+        },
+      };
+    },
+    handle(key: string, label: string, index: number) {
+      return {
+        "aria-label": `Reorder ${label}`,
+        title: "Drag or use the arrow keys to reorder",
+        draggable: !blocked,
+        disabled: blocked,
+        onDragStart(event: DragEvent<HTMLButtonElement>) {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", label);
+          setDragged(key);
+        },
+        onDragEnd: clear,
+        onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          const next = keys[index + (event.key === "ArrowUp" ? -1 : 1)];
+          if (!blocked && next !== undefined) move(key, next);
+        },
+      };
+    },
+  };
+}
+
 export function PackEditor({ kind, editable, editor }: PackEditorProps) {
   const { Button, Input } = useMessengerComponents();
   const { pack, packs } = editor;
-  const [dragged, setDragged] = useState<string>();
   const [action, setAction] = useState<PackAction>("create");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [uploadIcon, setUploadIcon] = useState<SoundIcon | undefined>();
@@ -38,6 +102,16 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
   const itemList = sound ? "Sounds" : "Emojis and stickers";
   const selectedName = pack ? packName(pack) : "";
   const items = pack ? packItems(pack, sound ? "sound" : "image") : [];
+  const packDrag = useReorder(
+    packs.map(({ key }) => key),
+    blocked,
+    editor.reorder,
+  );
+  const soundDrag = useReorder(
+    items.map(({ shortcode }) => shortcode),
+    blocked,
+    editor.reorderSounds,
+  );
   const globalLabel = sound ? "Use in all calls" : "Use in all rooms";
   const dialogTitle =
     action === "create"
@@ -94,15 +168,8 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
             {packs.map((entry, index) => (
               <li
                 key={entry.key}
-                className="flex min-w-0 items-center gap-1 border-b last:border-b-0"
-                onDragOver={(event) => {
-                  if (!blocked && dragged && dragged !== entry.key) event.preventDefault();
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragged) editor.reorder(dragged, entry.key);
-                  setDragged(undefined);
-                }}
+                className="flex min-w-0 items-center gap-1 border-b last:border-b-0 data-[drop-target=true]:bg-accent"
+                {...packDrag.row(entry.key)}
               >
                 {packs.length > 1 && (
                   <Button
@@ -110,22 +177,7 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
                     variant="ghost"
                     size="icon-sm"
                     className="cursor-grab active:cursor-grabbing"
-                    aria-label={`Reorder ${packName(entry)}`}
-                    title="Drag or use the arrow keys to reorder"
-                    draggable={!blocked}
-                    disabled={blocked}
-                    onDragStart={(event) => {
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", packName(entry));
-                      setDragged(entry.key);
-                    }}
-                    onDragEnd={() => setDragged(undefined)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-                      event.preventDefault();
-                      const target = packs[index + (event.key === "ArrowUp" ? -1 : 1)];
-                      if (target) editor.reorder(entry.key, target.key);
-                    }}
+                    {...packDrag.handle(entry.key, packName(entry), index)}
                   >
                     <GripVertical aria-hidden />
                   </Button>
@@ -178,9 +230,24 @@ export function PackEditor({ kind, editable, editor }: PackEditorProps) {
             )}
           </div>
           {items.length ? (
-            <ul className="divide-y border-t">
-              {items.map((item) => (
-                <li key={item.shortcode} className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+            <ul aria-label={itemList} className="divide-y border-t">
+              {items.map((item, index) => (
+                <li
+                  key={item.shortcode}
+                  className="flex min-w-0 items-center gap-2.5 px-3 py-2 data-[drop-target=true]:bg-accent"
+                  {...(sound && items.length > 1 && soundDrag.row(item.shortcode))}
+                >
+                  {sound && items.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="cursor-grab active:cursor-grabbing"
+                      {...soundDrag.handle(item.shortcode, item.label, index)}
+                    >
+                      <GripVertical aria-hidden />
+                    </Button>
+                  )}
                   {sound && editable ? (
                     <SoundIconPicker
                       roomId={pack.roomId}

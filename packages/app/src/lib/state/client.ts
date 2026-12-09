@@ -6,6 +6,7 @@ import {
   type RtcBackend,
   type TimelineEvent,
 } from "@messenger/bindings/client";
+import type { OrderedMediaPack } from "@/lib/media-packs";
 import {
   actions,
   reads,
@@ -114,7 +115,9 @@ type RemoteMethod = (typeof actions)[number] | (typeof reads)[number];
 type RemoteMethods = {
   [Method in RemoteMethod]: (
     ...args: Parameters<BindingsClient[Method]>
-  ) => Promise<Awaited<ReturnType<BindingsClient[Method]>>>;
+  ) => Promise<
+    Method extends "mediaPacks" ? OrderedMediaPack[] : Awaited<ReturnType<BindingsClient[Method]>>
+  >;
 };
 
 class SessionClient {
@@ -185,6 +188,10 @@ class SessionClient {
     return this.connection.request<Awaited<ReturnType<BindingsClient["cachedHistory"]>>>({
       type: "cachedHistory",
       room,
+  setSoundOrder(room: string, pack: string, keys: string[]) {
+    return this.connection.request<void>({ type: "setSoundOrder", room, pack, keys });
+  }
+
     });
   }
 

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import type { MediaPack, PackKind } from "@messenger/bindings/client";
+import type { PackKind } from "@messenger/bindings/client";
 import { useMessengerSession } from "@/session-context";
 import { failure } from "@/lib/matrix";
+import type { OrderedMediaPack } from "@/lib/media-packs";
 
 export function useMediaPacks(roomId: string, kind: PackKind, enabled: boolean) {
   const { client } = useMessengerSession();
-  const [packs, setPacks] = useState<MediaPack[]>([]);
+  const [packs, setPacks] = useState<OrderedMediaPack[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   useEffect(() => {

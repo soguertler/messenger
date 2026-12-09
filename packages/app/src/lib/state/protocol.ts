@@ -141,6 +141,7 @@ export type Request =
 
 export type Response =
   | { id: number; value: unknown }
+  | { type: "setSoundOrder"; room: string; pack: string; keys: string[] }
   | { id: number; error: string; errcode?: string; httpStatus?: number }
   | { id: number; progress: WorkerRestoreStage }
   | { rooms: RoomSnapshot };

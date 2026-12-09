@@ -39,35 +39,44 @@ export interface PackItem {
   info?: Record<string, unknown>;
 }
 
-export function packItems(pack: MediaPack, kind: PackKind | "sticker" | "image"): PackItem[] {
-  return Object.entries(record(pack.content[kind === "sound" ? "sounds" : "images"])).flatMap(
-    ([shortcode, value]) => {
-      const entry = record(value);
-      const { url, body, usage } = entry;
-      const uses =
-        Array.isArray(usage) && usage.length ? usage : record(pack.content["pack"])["usage"];
-      const wanted = kind === "sticker" ? "sticker" : "emoticon";
-      if (
-        !isMxc(url) ||
-        ((kind === "emoji" || kind === "sticker") &&
-          Array.isArray(uses) &&
-          uses.length > 0 &&
-          !uses.includes(wanted))
-      )
-        return [];
-      const icon =
-        kind === "sound" ? soundIconSchema.safeParse(entry[soundIconKey]).data : undefined;
-      return [
-        {
-          shortcode,
-          url,
-          label: typeof body === "string" ? body : shortcode,
-          ...(icon && { icon }),
-          ...(kind === "sticker" && { info: record(entry["info"]) }),
-        },
-      ];
-    },
-  );
+export interface OrderedMediaPack extends MediaPack {
+  soundOrder?: readonly string[];
+}
+
+export function packItems(
+  pack: OrderedMediaPack,
+  kind: PackKind | "sticker" | "image",
+): PackItem[] {
+  const entries = Object.entries(record(pack.content[kind === "sound" ? "sounds" : "images"]));
+  if (kind === "sound" && pack.soundOrder?.length) {
+    const ranks = new Map(pack.soundOrder.map((key, index) => [key, index]));
+    entries.sort(([a], [b]) => (ranks.get(a) ?? Infinity) - (ranks.get(b) ?? Infinity));
+  }
+  return entries.flatMap(([shortcode, value]) => {
+    const entry = record(value);
+    const { url, body, usage } = entry;
+    const uses =
+      Array.isArray(usage) && usage.length ? usage : record(pack.content["pack"])["usage"];
+    const wanted = kind === "sticker" ? "sticker" : "emoticon";
+    if (
+      !isMxc(url) ||
+      ((kind === "emoji" || kind === "sticker") &&
+        Array.isArray(uses) &&
+        uses.length > 0 &&
+        !uses.includes(wanted))
+    )
+      return [];
+    const icon = kind === "sound" ? soundIconSchema.safeParse(entry[soundIconKey]).data : undefined;
+    return [
+      {
+        shortcode,
+        url,
+        label: typeof body === "string" ? body : shortcode,
+        ...(icon && { icon }),
+        ...(kind === "sticker" && { info: record(entry["info"]) }),
+      },
+    ];
+  });
 }
 
 export async function decodeSound(context: BaseAudioContext, file: Blob) {

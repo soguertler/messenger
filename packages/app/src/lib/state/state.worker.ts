@@ -338,6 +338,8 @@ async function receive(id: number, request: Request) {
       } finally {
         pending.delete(result);
       }
+    case "setSoundOrder":
+      return writeState(client.store, soundOrderKey(request.room, request.pack), request.keys);
     }
     case "closeCall": {
       const call = callBackends.get(request.handle);
@@ -394,7 +396,7 @@ async function receive(id: number, request: Request) {
             }),
           );
           const indices = new Map<string, number>();
-          return packs.map((pack) => {
+          const orderedPacks = packs.map((pack) => {
             const index = indices.get(pack.roomId) ?? 0;
             indices.set(pack.roomId, index + 1);
             return groups.get(pack.roomId)?.[index] ?? pack;
@@ -431,6 +433,16 @@ self.addEventListener("message", ({ data }: MessageEvent<{ id: number; request: 
         id,
         error: failure(error),
         ...(typeof errcode === "string" && { errcode }),
+          if (kind !== "sound") return orderedPacks;
+          return Promise.all(
+            orderedPacks.map(async (pack) => {
+              const soundOrder = await readState<string[]>(
+                client.store,
+                soundOrderKey(pack.roomId, pack.key),
+              );
+              return soundOrder ? { ...pack, soundOrder } : pack;
+            }),
+          );
         ...(typeof httpStatus === "number" && { httpStatus }),
       });
     },
@@ -439,4 +451,8 @@ self.addEventListener("message", ({ data }: MessageEvent<{ id: number; request: 
 
 function mediaPackOrderKey(room: string, kind: string) {
   return "media-pack-order:" + JSON.stringify([room, kind]);
+}
+
+function soundOrderKey(room: string, pack: string) {
+  return "sound-order:" + JSON.stringify([room, pack]);
 }

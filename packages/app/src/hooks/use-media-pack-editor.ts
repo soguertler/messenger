@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import type { MediaPack, PackKind, SoundIcon } from "@messenger/bindings/client";
+import type { PackKind, SoundIcon } from "@messenger/bindings/client";
 import { useMessengerSession } from "@/session-context";
 import { failure } from "@/lib/matrix";
-import { decodeSound, shortcodePattern } from "@/lib/media-packs";
+import { decodeSound, packItems, shortcodePattern, type OrderedMediaPack } from "@/lib/media-packs";
+
+function move<T>(items: T[], from: number, to: number) {
+  if (from < 0 || to < 0 || from === to) return;
+  const next = [...items];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
 
 export function useMediaPackEditor(roomId: string, kind: PackKind) {
   const { client } = useMessengerSession();
-  const [packs, setPacks] = useState<MediaPack[]>([]);
+  const [packs, setPacks] = useState<OrderedMediaPack[]>([]);
   const [selected, select] = useState<string>();
   const [globalKeys, setGlobalKeys] = useState<string[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -57,11 +64,11 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
     }
   }
 
-  function replace(row: MediaPack | null) {
+  function replace(row: OrderedMediaPack | null) {
     if (!row) return;
     setPacks((current) =>
       current.some(({ key }) => key === row.key)
-        ? current.map((entry) => (entry.key === row.key ? row : entry))
+        ? current.map((entry) => (entry.key === row.key ? { ...entry, ...row } : entry))
         : [...current, row],
     );
     select(row.key);
@@ -69,12 +76,11 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
 
   return {
     packs,
-    reorder(from: string, to: string) {
+    reorder: (from: string, to: string) => {
       const start = packs.findIndex(({ key }) => key === from);
       const end = packs.findIndex(({ key }) => key === to);
-      if (start < 0 || end < 0 || start === end) return;
-      const next = [...packs];
-      next.splice(end, 0, ...next.splice(start, 1));
+      const next = move(packs, start, end);
+      if (!next) return;
       void perform(async () => {
         await client.setMediaPackOrder(
           roomId,
@@ -82,6 +88,18 @@ export function useMediaPackEditor(roomId: string, kind: PackKind) {
           next.map(({ key }) => key),
         );
         setPacks(next);
+      });
+    },
+    reorderSounds: (from: string, to: string) => {
+      if (!pack || kind !== "sound") return;
+      const keys = packItems(pack, "sound").map(({ shortcode }) => shortcode);
+      const soundOrder = move(keys, keys.indexOf(from), keys.indexOf(to));
+      if (!soundOrder) return;
+      void perform(async () => {
+        await client.setSoundOrder(roomId, pack.key, soundOrder);
+        setPacks((current) =>
+          current.map((entry) => (entry.key === pack.key ? { ...entry, soundOrder } : entry)),
+        );
       });
     },
     pack,
