@@ -1,8 +1,23 @@
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@messenger/shadcn/ui";
-import { EmojiPicker, type EmojiPickerProps } from "@/components/shared/emoji-picker";
+import {
+  EmojiPicker,
+  type EmojiPickerProps,
+  type EmojiChoice,
+} from "@/components/shared/emoji-picker";
 import { StickerPicker, type StickerPickerProps } from "@/components/default/room/sticker-picker";
 import type { PackItem } from "@/lib/media-packs";
-import { useState, type ComponentType, type SubmitEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type ComponentType,
+  type SubmitEvent,
+} from "react";
+import { CustomEmoji } from "@/components/shared/custom-emoji";
+import { useEmojiSuggestions } from "@/hooks/use-emoji-suggestions";
+import { editDraft, projectDraft } from "@/components/default/room/composer/emoji-input";
 import type { Room } from "@/lib/types";
 import { Send, SmilePlus, Sticker } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
@@ -14,7 +29,8 @@ export interface ComposerProps {
   setDraft: (value: string) => void;
   sending: boolean;
   send: () => void;
-  insertEmoji?: (item: PackItem) => void;
+  insertEmoji?: (item: PackItem, range?: { start: number; end: number }) => number | void;
+  selectedEmoji?: ReadonlyMap<string, PackItem>;
   sendSticker?: (item: PackItem) => Promise<unknown>;
   components?: {
     EmojiPicker?: ComponentType<EmojiPickerProps>;
@@ -29,6 +45,7 @@ export function Composer({
   sending,
   send,
   insertEmoji,
+  selectedEmoji,
   sendSticker,
   components: { EmojiPicker: Picker = EmojiPicker, StickerPicker: Stickers = StickerPicker } = {},
 }: ComposerProps) {
@@ -37,6 +54,80 @@ export function Composer({
   const [stickerOpen, setStickerOpen] = useState(false);
   const [stickerSending, setStickerSending] = useState(false);
   const [stickerError, setStickerError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const nextCaret = useRef<number | undefined>(undefined);
+  const [caret, setCaret] = useState<number>();
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState<string>();
+  const [focused, setFocused] = useState(false);
+  const [scroll, setScroll] = useState(0);
+  const listId = useId();
+  const projection = projectDraft(draft, selectedEmoji);
+  const hasImages = projection.parts.some(({ emoji }) => emoji);
+  const before = draft.slice(0, caret ?? draft.length);
+  const match = /(?:^|\s):([a-zA-Z0-9_-]{1,100})$/.exec(before);
+  const query =
+    focused && !sending && !emojiOpen && match?.[1] !== dismissed
+      ? match?.[1]?.toLowerCase()
+      : undefined;
+  const suggestions = useEmojiSuggestions(insertEmoji ? room.id : undefined, query);
+  const selected = Math.min(active, Math.max(0, suggestions.length - 1));
+
+  useLayoutEffect(() => {
+    const element = input.current;
+    const target = nextCaret.current;
+    if (!element || target === undefined) return;
+    nextCaret.current = undefined;
+    const offset = projection.offsets.findIndex((position) => position >= target);
+    const index = offset < 0 ? projection.value.length : offset;
+    element.setSelectionRange(index, index);
+    setScroll(element.scrollLeft);
+  });
+
+  function rememberCaret(element: HTMLInputElement) {
+    setCaret(projection.offsets[element.selectionStart ?? projection.value.length] ?? draft.length);
+    setScroll(element.scrollLeft);
+  }
+
+  function copySelection(event: ClipboardEvent<HTMLInputElement>) {
+    const { selectionStart, selectionEnd } = event.currentTarget;
+    if (!hasImages || selectionStart === null || selectionEnd === null) return;
+    if (selectionStart === selectionEnd) return;
+    const start = projection.offsets[selectionStart]!;
+    const end = projection.offsets[selectionEnd]!;
+    event.clipboardData.setData("text/plain", draft.slice(start, end));
+    event.preventDefault();
+    if (event.type === "cut") {
+      nextCaret.current = start;
+      setCaret(start);
+      setDraft(draft.slice(0, start) + draft.slice(end));
+    }
+  }
+
+  function choose(entry: EmojiChoice, replace = false) {
+    const element = input.current;
+    const start =
+      replace && match
+        ? before.length - match[1]!.length - 1
+        : (projection.offsets[element?.selectionStart ?? projection.value.length] ?? draft.length);
+    const end =
+      replace && match
+        ? before.length + (/^[a-zA-Z0-9_-]*:?/.exec(draft.slice(before.length))?.[0].length ?? 0)
+        : (projection.offsets[element?.selectionEnd ?? projection.value.length] ?? draft.length);
+    if (entry.type === "custom") {
+      const position = insertEmoji?.(entry.item, { start, end });
+      if (typeof position === "number") nextCaret.current = position;
+    } else {
+      const text = entry.emoji;
+      nextCaret.current = start + text.length;
+      setDraft(draft.slice(0, start) + text + draft.slice(end));
+    }
+    setCaret(nextCaret.current);
+    setDismissed(undefined);
+    setEmojiOpen(false);
+    element?.focus();
+  }
+
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     send();
@@ -45,13 +136,118 @@ export function Composer({
   return (
     <footer className="shrink-0 border-t border-border p-3">
       <form className="flex gap-2" onSubmit={handleSubmit}>
-        <Input
-          aria-label="Message"
-          placeholder={"Message " + room.name}
-          value={draft}
-          disabled={sending}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+        <div className="relative min-w-0 flex-1">
+          <Input
+            ref={input}
+            aria-label="Message"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={suggestions.length > 0}
+            aria-controls={suggestions.length ? listId : undefined}
+            aria-activedescendant={suggestions.length ? `${listId}-${selected}` : undefined}
+            placeholder={"Message " + room.name}
+            value={projection.value}
+            disabled={sending}
+            className={
+              hasImages ? "text-transparent caret-foreground selection:bg-primary/25" : undefined
+            }
+            onFocus={(event) => {
+              setFocused(true);
+              rememberCaret(event.currentTarget);
+            }}
+            onBlur={() => setFocused(false)}
+            onSelect={(event) => rememberCaret(event.currentTarget)}
+            onScroll={(event) => setScroll(event.currentTarget.scrollLeft)}
+            onCopy={copySelection}
+            onCut={copySelection}
+            onChange={(event) => {
+              const { value, selectionStart } = event.currentTarget;
+              const position = selectionStart ?? value.length;
+              const edit = hasImages
+                ? editDraft(draft, projection, value, position)
+                : { value, caret: position };
+              if (value !== projectDraft(edit.value, selectedEmoji).value)
+                nextCaret.current = edit.caret;
+              setCaret(edit.caret);
+              setActive(0);
+              setDismissed(undefined);
+              setDraft(edit.value);
+            }}
+            onKeyDown={(event) => {
+              if (!suggestions.length || event.nativeEvent.isComposing) return;
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setActive(
+                  (selected + (event.key === "ArrowDown" ? 1 : -1) + suggestions.length) %
+                    suggestions.length,
+                );
+              } else if (event.key === "Enter" || event.key === "Tab") {
+                event.preventDefault();
+                choose(suggestions[selected]!.choice, true);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setDismissed(match?.[1]);
+              }
+            }}
+          />
+          {hasImages && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-y-px inset-x-[11px] flex items-center overflow-hidden text-base md:text-sm"
+            >
+              <span className="whitespace-pre" style={{ transform: `translateX(-${scroll}px)` }}>
+                {projection.parts.map(({ text, emoji }, index) =>
+                  emoji ? (
+                    <span
+                      key={index}
+                      className="inline-block w-[1em] align-baseline text-center"
+                      title={emoji.label}
+                    >
+                      <CustomEmoji
+                        url={emoji.url}
+                        alt=""
+                        fallback="◇"
+                        className="inline-block size-[1em] object-contain align-[-0.12em]"
+                      />
+                    </span>
+                  ) : (
+                    <span key={index}>{text}</span>
+                  ),
+                )}
+              </span>
+            </div>
+          )}
+          {suggestions.length > 0 && (
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label="Emoji suggestions"
+              className="absolute inset-x-0 bottom-full z-20 mb-1 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+            >
+              {suggestions.map(({ shortcode, choice }, index) => (
+                <li
+                  key={choice.id}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={selected === index}
+                  className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm ${selected === index ? "bg-accent text-accent-foreground" : ""}`}
+                  onPointerMove={() => setActive(index)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => choose(choice, true)}
+                >
+                  <span aria-hidden className="w-6 shrink-0 text-center">
+                    {choice.type === "custom" ? (
+                      <CustomEmoji url={choice.item.url} alt="" fallback=":" />
+                    ) : (
+                      choice.emoji
+                    )}
+                  </span>
+                  <span className="truncate">:{shortcode}:</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
           <PopoverTrigger
             render={
@@ -69,17 +265,14 @@ export function Composer({
           <PopoverContent
             side="top"
             align="end"
+            finalFocus={input}
             className="max-h-[var(--available-height)] w-96 max-w-[min(var(--available-width),calc(100vw-1rem))] overflow-y-auto"
           >
             <PopoverTitle className="sr-only">Emoji picker</PopoverTitle>
             {emojiOpen && (
               <Picker
                 roomId={insertEmoji ? room.id : undefined}
-                choose={(entry) => {
-                  if (entry.type === "custom") insertEmoji?.(entry.item);
-                  else setDraft(draft + entry.emoji);
-                  setEmojiOpen(false);
-                }}
+                choose={(entry) => choose(entry)}
               />
             )}
           </PopoverContent>

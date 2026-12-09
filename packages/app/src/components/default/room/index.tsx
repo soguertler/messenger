@@ -114,18 +114,22 @@ function ActiveRoom({
     () => new Map(),
   );
 
-  function insertEmoji(item: PackItem) {
+  function insertEmoji(item: PackItem, range = { start: draft.length, end: draft.length }) {
+    const before = draft.slice(0, range.start);
+    const after = draft.slice(range.end);
     const base = shortcodePattern.test(item.shortcode) ? item.shortcode : "emoji";
     let code = base;
     let suffix = 2;
     // A draft token can resolve to only one image when the message is formatted.
-    while (draft.includes(`:${code}:`) && selectedEmoji.get(code)?.url !== item.url) {
+    while ((before + after).includes(`:${code}:`) && selectedEmoji.get(code)?.url !== item.url) {
       const ending = `-${suffix++}`;
       code = base.slice(0, 100 - ending.length) + ending;
     }
 
     setSelectedEmoji(new Map(selectedEmoji).set(code, item));
-    setDraft(draft + (draft && !/\s$/.test(draft) ? " " : "") + `:${code}: `);
+    const text = `:${code}:` + (/^\s/.test(after) ? "" : " ");
+    setDraft(before + text + after);
+    return before.length + text.length;
   }
 
   function updateDraft(value: string) {
@@ -184,6 +188,7 @@ function ActiveRoom({
       sending={false}
       send={send}
       insertEmoji={insertEmoji}
+      selectedEmoji={selectedEmoji}
       sendSticker={(item) => client.sendSticker(room.id, item.url, item.label, item.info ?? {})}
     />
   );
