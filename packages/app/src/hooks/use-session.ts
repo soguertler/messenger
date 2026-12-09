@@ -31,6 +31,7 @@ export function useSession(): Session {
   const [error, setError] = useState("");
   const [recovery, setRecovery] = useState(false);
   const pending = useRef(false);
+  const recovering = useRef(false);
   const currentClient = useRef<MatrixClient | null>(null);
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -60,7 +61,11 @@ export function useSession(): Session {
         });
     }
     channel.onmessage = ({ data }: MessageEvent<string | null>) => {
-      if (pending.current || (data !== null && data === currentClient.current?.store)) return;
+      if (
+        (pending.current && !recovering.current) ||
+        (data !== null && data === currentClient.current?.store)
+      )
+        return;
       ++generation;
       currentClient.current?.close();
       currentClient.current = null;
@@ -113,6 +118,7 @@ export function useSession(): Session {
   async function recover(key: string) {
     if (!client || !recovery) return;
     await changeSession(async () => {
+      recovering.current = true;
       try {
         await client.verifyWithRecoveryKey(key);
       } catch {
@@ -120,6 +126,8 @@ export function useSession(): Session {
         throw new Error(
           "Couldn’t recover your encryption keys. Check your recovery key and try again.",
         );
+      } finally {
+        recovering.current = false;
       }
       setRecovery(false);
       return currentClient.current;
