@@ -11,6 +11,8 @@ import { useMessengerComponents } from "@/globals";
 import { useMessengerSession } from "@/session-context";
 import { CustomEmoji } from "@/components/shared/custom-emoji";
 import { failure, type MatrixClient } from "@/lib/matrix";
+import { matrixRoomTargetFromClick } from "@/lib/matrix-room-link";
+import { LinkifiedText } from "@/components/shared/linkified-text";
 
 export interface ExploreSpacesProps {
   joinedSpaceIds: readonly string[];
@@ -37,7 +39,12 @@ export function ExploreSpaces(props: ExploreSpacesProps) {
           </Button>
         }
       />
-      <DialogContent className="max-h-[90dvh] grid-rows-[auto_auto_minmax(0,1fr)] sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[90dvh] grid-rows-[auto_auto_minmax(0,1fr)] sm:max-w-2xl"
+        onClick={(event) => {
+          if (!event.defaultPrevented && matrixRoomTargetFromClick(event.target)) setOpen(false);
+        }}
+      >
         <DialogTitle>Explore spaces</DialogTitle>
         <DialogDescription>
           Find public Matrix spaces on your homeserver or another server.
@@ -178,8 +185,8 @@ function DirectoryResults({ joinedSpaceIds, onSelect }: ExploreSpacesProps) {
                   <p className="truncate text-xs text-muted-foreground">{space.canonical_alias}</p>
                 )}
                 {space.topic && (
-                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground wrap-anywhere">
-                    {space.topic}
+                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground wrap-anywhere whitespace-pre-line">
+                    <LinkifiedText text={space.topic} />
                   </p>
                 )}
                 <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">

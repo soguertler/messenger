@@ -4,11 +4,16 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { CustomEmoji } from "@/components/shared/custom-emoji";
 import { isMxc } from "@/lib/media-packs";
+import { matrixRoomTarget } from "@/lib/matrix-room-link";
 
 const emojiSchema = {
   ...defaultSchema,
   attributes: { ...defaultSchema.attributes, img: ["src", "alt", "title", "dataMxEmoticon"] },
-  protocols: { ...defaultSchema.protocols, src: ["mxc"] },
+  protocols: {
+    ...defaultSchema.protocols,
+    href: [...(defaultSchema.protocols?.["href"] ?? []), "matrix"],
+    src: ["mxc"],
+  },
 };
 import type { TimelineEvent } from "@/lib/types";
 
@@ -75,9 +80,11 @@ export function TextMessage({ content }: TextMessageProps) {
             : [linkifyMessage]
         }
         skipHtml={!formatted}
-        urlTransform={(url, key) =>
-          key === "src" ? (isMxc(url) ? url : "") : defaultUrlTransform(url)
-        }
+        urlTransform={(url, key) => {
+          if (key === "src") return isMxc(url) ? url : "";
+          if (key === "href" && /^matrix:/i.test(url) && matrixRoomTarget(url)) return url;
+          return defaultUrlTransform(url);
+        }}
         components={{
           img({ node, src, alt, title }) {
             if (!node || !Object.hasOwn(node.properties, "dataMxEmoticon") || !isMxc(src))

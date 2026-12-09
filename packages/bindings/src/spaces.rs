@@ -1,3 +1,4 @@
+use matrix_sdk::ruma::RoomAliasId;
 use matrix_sdk::ruma::RoomId;
 use matrix_sdk::ruma::RoomOrAliasId;
 use matrix_sdk::ruma::ServerName;
@@ -93,12 +94,30 @@ impl MatrixClient {
     }
 
     pub async fn join_space(&self, id: &str, server: &str) -> Result<String, JsError> {
+        let via = (!server.trim().is_empty())
+            .then(|| server.trim().to_owned())
+            .into_iter()
+            .collect();
+        self.join_room(id, via).await
+    }
+
+    pub async fn resolve_room_alias(&self, alias: &str) -> Result<String, JsError> {
+        let alias = RoomAliasId::parse(alias).map_err(upstream)?;
+        let response = self
+            .client
+            .resolve_room_alias(&alias)
+            .await
+            .map_err(upstream)?;
+        Ok(json!({ "id": response.room_id, "via": response.servers }).to_string())
+    }
+
+    pub async fn join_room(&self, id: &str, via: Vec<String>) -> Result<String, JsError> {
         let id = RoomOrAliasId::parse(id).map_err(upstream)?;
-        let via = if server.trim().is_empty() {
-            Vec::new()
-        } else {
-            vec![ServerName::parse(server.trim()).map_err(upstream)?]
-        };
+        let via = via
+            .into_iter()
+            .map(ServerName::parse)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(upstream)?;
         let room = self
             .client
             .join_room_by_id_or_alias(&id, &via)

@@ -8,6 +8,7 @@ import { CreateSpace, type CreateSpaceProps } from "@/components/default/sidebar
 import { useEffect, useState, type ComponentType } from "react";
 import { Hash, Layers, Search, SettingsIcon, Users } from "lucide-react";
 import { CustomEmoji } from "@/components/shared/custom-emoji";
+import { LinkifiedText } from "@/components/shared/linkified-text";
 import { useMessengerComponents } from "@/globals";
 import { useRoomSettings } from "@/hooks/use-room-settings";
 import { failure, type MatrixClient } from "@/lib/matrix";
@@ -217,8 +218,8 @@ export function SpaceHome({
                     <div className="min-w-0 flex-1">
                       <h2 className="font-medium wrap-anywhere">{title}</h2>
                       {room.topic && (
-                        <p className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">
-                          {room.topic}
+                        <p className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere whitespace-pre-line">
+                          <LinkifiedText text={room.topic} />
                         </p>
                       )}
                       <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">

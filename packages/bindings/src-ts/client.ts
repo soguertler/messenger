@@ -233,6 +233,14 @@ export class MatrixClient {
   joinSpace(id: string, server: string) {
     return this.raw.join_space(id, server);
   }
+  async resolveRoomAlias(alias: string) {
+    return z
+      .object({ id: z.string(), via: z.array(z.string()) })
+      .parse(JSON.parse(await this.raw.resolve_room_alias(alias)));
+  }
+  joinRoom(id: string, via: string[]) {
+    return this.raw.join_room(id, via);
+  }
   createSpace(name: string, topic: string, isPublic: boolean) {
     return this.raw.create_space(name, topic, isPublic);
   }
@@ -491,14 +499,6 @@ export class MatrixClient {
       { maxBytes: 1024 * 1024, signal, thumbnailSize: 64, redirect: "error" },
     );
   }
-  async roomWidgetMediaHistory(roomId: string, widgetId: string, type: string, limit: number) {
-    return z
-      .array(z.unknown())
-      .parse(JSON.parse(await this.raw.room_widget_media_history(roomId, widgetId, type, limit)));
-  }
-  async roomWidgetAvatar(roomId: string, uri: string): Promise<Blob | undefined> {
-    const bytes = await this.raw.room_widget_avatar(roomId, uri);
-    return bytes && blob(bytes);
   async roomWidgetRelations(
     roomId: string,
     eventId: string,
@@ -515,6 +515,14 @@ export class MatrixClient {
       .array(z.unknown())
       .parse(JSON.parse(await this.raw.room_widget_state(roomId, type, keys, limit)));
   }
+  async roomWidgetMediaHistory(roomId: string, widgetId: string, type: string, limit: number) {
+    return z
+      .array(z.unknown())
+      .parse(JSON.parse(await this.raw.room_widget_media_history(roomId, widgetId, type, limit)));
+  }
+  async roomWidgetAvatar(roomId: string, uri: string): Promise<Blob | undefined> {
+    const bytes = await this.raw.room_widget_avatar(roomId, uri);
+    return bytes && blob(bytes);
   }
   removeRoomWidget(roomId: string, id: string) {
     return this.raw.remove_room_widget(roomId, id);

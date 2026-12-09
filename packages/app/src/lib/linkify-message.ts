@@ -1,11 +1,10 @@
 import type { Element, ElementContent, Root, Text } from "hast";
-import { tokenize } from "linkifyjs";
+import { linkifyText } from "@/lib/linkify-text";
 
 function linkedText(text: Text): ElementContent[] {
-  return tokenize(text.value).map((token) => {
-    const { isLink, href, value } = token.toObject("https");
+  return Array.from(linkifyText(text.value), ({ href, value }) => {
     const label: Text = { type: "text", value };
-    if (isLink && /^https?:\/\//i.test(href)) {
+    if (href) {
       return { type: "element", tagName: "a", properties: { href }, children: [label] };
     }
     return label;

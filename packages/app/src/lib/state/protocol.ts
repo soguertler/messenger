@@ -13,6 +13,7 @@ export const actions = [
   "createMediaPack",
   "createRoom",
   "createSpace",
+  "joinRoom",
   "joinSpace",
   "joinSpaceChild",
   "setSpaceChild",
@@ -60,21 +61,22 @@ export const reads = [
   "publicSpaces",
   "spaceHierarchy",
   "requestOpenIdToken",
+  "resolveRoomAlias",
   "retryDecryption",
   "roomAvatar",
   "roomMembers",
   "roomWidgetAvatar",
   "roomWidgetMediaHistory",
-  "roomWidgetUrl",
-  "roomSettings",
   "roomWidgetState",
   "roomWidgetRelations",
+  "roomWidgetUrl",
+  "roomSettings",
   "roomWidgets",
   "searchUsers",
   "widgetAvatar",
+  "widgetTurnServers",
 ] as const satisfies readonly (keyof MatrixClient)[];
 
-  "widgetTurnServers",
 export type RoomSnapshot = {
   joinedRooms: Room[];
   invites: RoomInvite[];
@@ -112,13 +114,13 @@ export const widgetPermissionKey = (room: string, widget: string) =>
 export interface WidgetPermissions {
   roomEvents: boolean;
   roomMessages: boolean;
-}
-
   media: boolean;
   deviceMessages: boolean;
   roomPermissions: boolean;
   identity: boolean;
   rtc: boolean;
+}
+
 export type Request =
   | { type: "login"; credentials: Credentials; account: string }
   | { type: "restore"; browser?: LegacyBrowserState }
@@ -139,18 +141,18 @@ export type Request =
   | { type: "preference"; key: string; value?: PreferenceValue }
   | { type: "selection"; value?: Selection }
   | { type: "setMediaPackOrder"; room: string; kind: PackKind; keys: string[] }
+  | { type: "setSoundOrder"; room: string; pack: string; keys: string[] }
   | { type: "cachedHistory"; room: string }
   | { type: "timeline"; room: string; port: MessagePort }
+  | { type: "uploadWidgetFile"; file: Blob }
   | { type: "widget"; args: Parameters<MatrixClient["startRoomWidget"]>; port: MessagePort }
   | { type: "openCall"; room: string; handle: string }
   | { type: "callBackend"; handle: string; method: CallMethod; args: unknown[] }
-  | { type: "uploadWidgetFile"; file: Blob }
   | { type: "closeCall"; handle: string }
   | { type: "cancel"; request: number };
 
 export type Response =
   | { id: number; value: unknown }
-  | { type: "setSoundOrder"; room: string; pack: string; keys: string[] }
   | { id: number; error: string; errcode?: string; httpStatus?: number }
   | { id: number; progress: WorkerRestoreStage }
   | { rooms: RoomSnapshot };

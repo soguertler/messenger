@@ -2,6 +2,7 @@ import { useMessengerSession } from "@/session-context";
 import { useState, useEffect, useSyncExternalStore, type ComponentType } from "react";
 import { Sidebar, type SidebarProps } from "@/components/default/sidebar";
 import { Room, type RoomProps } from "@/components/default/room";
+import { RoomLinkNavigation } from "@/components/default/shell/room-link-navigation";
 import { useRoomCall } from "@/hooks/use-room-call";
 import { SpaceHome, type SpaceHomeProps } from "@/components/default/space/home";
 import { workspaceRooms } from "@/lib/workspace-rooms";
@@ -141,7 +142,7 @@ export function Workspace({
   const error = sessionError || roomError;
 
   return (
-    <>
+    <RoomLinkNavigation onOpen={openWhenJoined}>
       <SidebarView
         spaceNavigation={{ spaces, activeVideoSpaces, root, space, subspaces, selectSpace }}
         joinedSpaceIds={joinedRooms.filter((room) => room.isSpace).map((room) => room.id)}
@@ -208,6 +209,6 @@ export function Workspace({
         );
       })}
       <div ref={audio} hidden />
-    </>
+    </RoomLinkNavigation>
   );
 }
