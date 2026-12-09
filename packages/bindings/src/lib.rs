@@ -87,6 +87,7 @@ fn upstream(e: impl std::fmt::Display) -> JsError {
 pub struct MatrixClient {
     client: Client,
     media_pack_edits: tokio::sync::Mutex<()>,
+    widget_avatars: tokio::sync::Mutex<Option<widgets::AvatarIndex>>,
     video_sync: tokio::sync::Mutex<video_rooms::VideoSync>,
 }
 
@@ -146,6 +147,7 @@ impl MatrixClient {
         Ok(Self {
             client,
             media_pack_edits: Default::default(),
+            widget_avatars: Default::default(),
             video_sync: Default::default(),
         })
     }
@@ -170,6 +172,7 @@ impl MatrixClient {
         Ok(Self {
             client,
             media_pack_edits: Default::default(),
+            widget_avatars: Default::default(),
             video_sync: Default::default(),
         })
     }

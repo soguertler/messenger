@@ -172,10 +172,16 @@ export async function connectWidget(
       }
     }
   }
+  let avatarRequests = 0;
   async function sendAvatar(message: Record<string, unknown>) {
     const data = message["data"];
     const uri =
       typeof data === "object" && data && "content_uri" in data ? data.content_uri : undefined;
+    if (avatarRequests >= 4) {
+      post({ ...message, response: { error: { message: "Too many pending avatar requests." } } });
+      return;
+    }
+    avatarRequests++;
     try {
       if (roomEvents && typeof uri === "string" && uri.length <= 2048) {
         const file = await client.roomWidgetAvatar(roomId, uri);
@@ -186,6 +192,8 @@ export async function connectWidget(
       }
     } catch {
       // The room member avatar may no longer be available.
+    } finally {
+      avatarRequests--;
     }
     if (!signal.aborted)
       post({ ...message, response: { error: { message: "Room member avatar unavailable." } } });

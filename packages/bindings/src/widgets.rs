@@ -24,6 +24,12 @@ use wasm_bindgen::prelude::*;
 use crate::MatrixClient;
 use crate::upstream;
 
+pub(crate) struct AvatarIndex {
+    room: String,
+    updated: f64,
+    users: std::collections::HashMap<String, String>,
+}
+
 const RTC_MEMBER: &str = "org.matrix.msc4143.rtc.member";
 const RTC_SLOT: &str = "org.matrix.msc4143.rtc.slot";
 const WHITEBOARD_SLOT: &str = "net.nordeck.whiteboard#";
@@ -528,21 +534,47 @@ impl MatrixClient {
         if room.state() != RoomState::Joined {
             return Ok(None);
         }
-        for event in room
-            .get_state_events(matrix_sdk::ruma::events::StateEventType::RoomMember)
-            .await
-            .map_err(upstream)?
+        let mut cache = self.widget_avatars.lock().await;
+        let now = wasm_bindgen_futures::js_sys::Date::now();
+        if cache
+            .as_ref()
+            .is_none_or(|index| index.room != room_id || now - index.updated >= 30_000.0)
         {
-            let RawAnySyncOrStrippedState::Sync(raw) = event else {
-                continue;
-            };
-            let Ok(Some(content)) = raw.get_field::<Value>("content") else {
-                continue;
-            };
-            if content["avatar_url"].as_str() == Some(uri)
-                && let Ok(Some(user_id)) = raw.get_field::<String>("state_key")
+            let mut users = std::collections::HashMap::new();
+            for member in room
+                .members_no_sync(matrix_sdk::RoomMemberships::ACTIVE)
+                .await
+                .map_err(upstream)?
             {
-                return self.member_avatar(room_id, &user_id).await;
+                if let Some(avatar) = member.avatar_url() {
+                    users.insert(avatar.to_string(), member.user_id().to_string());
+                }
+            }
+            *cache = Some(AvatarIndex {
+                room: room_id.to_owned(),
+                updated: now,
+                users,
+            });
+        }
+        let user = cache
+            .as_ref()
+            .and_then(|index| index.users.get(uri))
+            .cloned();
+        drop(cache);
+        if let Some(user) = user {
+            let id = matrix_sdk::ruma::UserId::parse(user).map_err(upstream)?;
+            if let Some(member) = room.get_member_no_sync(&id).await.map_err(upstream)?
+                && member.avatar_url().is_some_and(|url| url.as_str() == uri)
+            {
+                use matrix_sdk::media::MediaFormat;
+                use matrix_sdk::media::MediaThumbnailSettings;
+                return member
+                    .avatar(MediaFormat::Thumbnail(MediaThumbnailSettings::new(
+                        64u32.into(),
+                        64u32.into(),
+                    )))
+                    .await
+                    .map_err(upstream);
             }
         }
         Ok(None)
