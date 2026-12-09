@@ -97,16 +97,22 @@ h2 {
   flex-direction: column;
 }
 .timeline {
+  display: flex;
+  flex-direction: column-reverse;
   overflow: auto;
   overscroll-behavior-y: contain;
   flex: 1;
 }
-.timeline > ol > li {
+.timeline-content {
+  flex: none;
+  min-height: 100%;
+}
+.timeline-content > ol > li {
   padding-inline: 0.75rem;
   padding-block: 0.65rem;
   overflow-wrap: anywhere;
 }
-.timeline > ol > li[data-event-id]:empty {
+.timeline-content > ol > li[data-event-id]:empty {
   height: 0;
   padding: 0;
 }

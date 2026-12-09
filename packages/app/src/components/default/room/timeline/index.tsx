@@ -124,41 +124,43 @@ export function Timeline(props: TimelineProps) {
   const today = new Date();
   return (
     <div className="timeline relative" ref={viewport} onScroll={onScroll}>
-      <div ref={top} aria-hidden="true" className="h-px" />
-      {olderError && (
-        <div role="status">
-          {olderError}{" "}
-          <Button variant="ghost" onClick={loadOlder}>
-            Retry loading earlier messages
-          </Button>
-        </div>
-      )}
-      <ol ref={list}>
-        {groups.map((group, index) => {
-          const date = new Date(group.first.origin_server_ts);
-          const previous = groups[index - 1];
-          const startsDay =
-            !previous ||
-            date.toDateString() !== new Date(previous.first.origin_server_ts).toDateString();
-          return (
-            <Fragment key={keys[index]}>
-              {Separator && startsDay && Number.isFinite(date.getTime()) && (
-                <li data-date-separator>
-                  <Separator date={date} today={today} />
-                </li>
-              )}
-              <EventRow
-                group={group}
-                components={components}
-                reactions={props.reactions}
-                toggleReaction={props.toggleReaction}
-                outgoing={props.outgoing}
-                eventKeys={props.eventKeys}
-              />
-            </Fragment>
-          );
-        })}
-      </ol>
+      <div className="timeline-content">
+        <div ref={top} aria-hidden="true" className="h-px" />
+        {olderError && (
+          <div role="status">
+            {olderError}{" "}
+            <Button variant="ghost" onClick={loadOlder}>
+              Retry loading earlier messages
+            </Button>
+          </div>
+        )}
+        <ol ref={list}>
+          {groups.map((group, index) => {
+            const date = new Date(group.first.origin_server_ts);
+            const previous = groups[index - 1];
+            const startsDay =
+              !previous ||
+              date.toDateString() !== new Date(previous.first.origin_server_ts).toDateString();
+            return (
+              <Fragment key={keys[index]}>
+                {Separator && startsDay && Number.isFinite(date.getTime()) && (
+                  <li data-date-separator>
+                    <Separator date={date} today={today} />
+                  </li>
+                )}
+                <EventRow
+                  group={group}
+                  components={components}
+                  reactions={props.reactions}
+                  toggleReaction={props.toggleReaction}
+                  outgoing={props.outgoing}
+                  eventKeys={props.eventKeys}
+                />
+              </Fragment>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }

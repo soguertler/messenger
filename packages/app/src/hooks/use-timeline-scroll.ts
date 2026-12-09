@@ -5,10 +5,6 @@ const bottomThreshold = 4;
 
 type ScrollProps = Pick<TimelineProps, "hasOlder" | "loadingOlder" | "olderError" | "loadOlder">;
 
-function distanceFromBottom(view: HTMLElement) {
-  return view.scrollHeight - view.clientHeight - view.scrollTop;
-}
-
 function firstVisible(rows: HTMLCollection, top: number) {
   let low = 0;
   let high = rows.length;
@@ -40,28 +36,33 @@ export function useTimelineScroll({ hasOlder, loadingOlder, olderError, loadOlde
   const top = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [reading, setReading] = useState(false);
-  const lastFollowedTop = useRef<number | null>(null);
   const anchor = useRef<ReturnType<typeof readingAnchor>>(null);
+  const wasHidden = useRef(false);
 
   function preservePosition() {
     const view = viewport.current;
     const rows = list.current;
     if (!view || !rows) return;
+    if (!view.clientHeight) {
+      wasHidden.current = true;
+      anchor.current = null;
+      if (!following.current) {
+        following.current = true;
+        setReading(false);
+      }
+      return;
+    }
+    if (wasHidden.current) {
+      wasHidden.current = false;
+      view.scrollTop = 0;
+    }
     if (following.current) {
-      const gap = distanceFromBottom(view);
-      // The viewport can move before the browser delivers its scroll event.
-      if (
-        gap >= bottomThreshold &&
-        lastFollowedTop.current !== null &&
-        view.scrollTop < lastFollowedTop.current - 1
-      ) {
+      // The bottom is the scroll origin even when the content or viewport changes size.
+      if (view.scrollTop <= -bottomThreshold) {
         following.current = false;
         setReading(true);
         anchor.current = readingAnchor(view, rows);
-        return;
       }
-      if (gap > 1) view.scrollTop = view.scrollHeight;
-      lastFollowedTop.current = view.scrollTop;
       return;
     }
     const saved = anchor.current;
@@ -100,7 +101,7 @@ export function useTimelineScroll({ hasOlder, loadingOlder, olderError, loadOlde
     let active = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!active || !entries.some((entry) => entry.isIntersecting)) return;
+        if (!active || !view.clientHeight || !entries.some((entry) => entry.isIntersecting)) return;
         if (following.current && view.scrollHeight - view.clientHeight >= bottomThreshold) return;
         loadOlder();
       },
@@ -118,14 +119,13 @@ export function useTimelineScroll({ hasOlder, loadingOlder, olderError, loadOlde
 
   function onScroll() {
     const view = viewport.current;
-    if (!view || !list.current) return;
-    if (!following.current && distanceFromBottom(view) >= bottomThreshold) preservePosition();
-    const atBottom = distanceFromBottom(view) < bottomThreshold;
+    if (!view || !list.current || !view.clientHeight) return;
+    if (!following.current && view.scrollTop <= -bottomThreshold) preservePosition();
+    const atBottom = view.scrollTop > -bottomThreshold;
     if (atBottom !== following.current) {
       following.current = atBottom;
       setReading(!atBottom);
     }
-    if (following.current) lastFollowedTop.current = view.scrollTop;
     anchor.current = following.current ? null : readingAnchor(view, list.current);
   }
 
