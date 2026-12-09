@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Compass, Layers, Search, Users } from "lucide-react";
 import {
   Dialog,
@@ -11,8 +11,8 @@ import { useMessengerComponents } from "@/globals";
 import { useMessengerSession } from "@/session-context";
 import { CustomEmoji } from "@/components/shared/custom-emoji";
 import { failure, type MatrixClient } from "@/lib/matrix";
-import { matrixRoomTargetFromClick } from "@/lib/matrix-room-link";
-import { LinkifiedText } from "@/components/shared/linkified-text";
+import { RoomTopic } from "@/components/shared/room-topic";
+import { MatrixLinkContext } from "@/components/shared/text/links";
 
 export interface ExploreSpacesProps {
   joinedSpaceIds: readonly string[];
@@ -23,6 +23,7 @@ type Directory = Awaited<ReturnType<MatrixClient["publicSpaces"]>>;
 
 export function ExploreSpaces(props: ExploreSpacesProps) {
   const { Button } = useMessengerComponents();
+  const openLink = useContext(MatrixLinkContext);
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -39,24 +40,29 @@ export function ExploreSpaces(props: ExploreSpacesProps) {
           </Button>
         }
       />
-      <DialogContent
-        className="max-h-[90dvh] grid-rows-[auto_auto_minmax(0,1fr)] sm:max-w-2xl"
-        onClick={(event) => {
-          if (!event.defaultPrevented && matrixRoomTargetFromClick(event.target)) setOpen(false);
-        }}
-      >
+      <DialogContent className="max-h-[90dvh] grid-rows-[auto_auto_minmax(0,1fr)] sm:max-w-2xl">
         <DialogTitle>Explore spaces</DialogTitle>
         <DialogDescription>
           Find public Matrix spaces on your homeserver or another server.
         </DialogDescription>
         {open && (
-          <DirectoryResults
-            {...props}
-            onSelect={(id) => {
-              props.onSelect(id);
-              setOpen(false);
-            }}
-          />
+          <MatrixLinkContext.Provider
+            value={
+              openLink &&
+              ((target) => {
+                setOpen(false);
+                openLink(target);
+              })
+            }
+          >
+            <DirectoryResults
+              {...props}
+              onSelect={(id) => {
+                props.onSelect(id);
+                setOpen(false);
+              }}
+            />
+          </MatrixLinkContext.Provider>
         )}
       </DialogContent>
     </Dialog>
@@ -185,9 +191,10 @@ function DirectoryResults({ joinedSpaceIds, onSelect }: ExploreSpacesProps) {
                   <p className="truncate text-xs text-muted-foreground">{space.canonical_alias}</p>
                 )}
                 {space.topic && (
-                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground wrap-anywhere whitespace-pre-line">
-                    <LinkifiedText text={space.topic} />
-                  </p>
+                  <RoomTopic
+                    topic={space.topic}
+                    className="mt-1 line-clamp-2 text-muted-foreground"
+                  />
                 )}
                 <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                   <Users className="size-3" aria-hidden />

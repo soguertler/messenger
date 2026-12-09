@@ -178,6 +178,21 @@ export { type RoomIconProps, RoomIcon } from "@/components/shared/room-icon";
 export { type UserAvatarProps, UserAvatar } from "@/components/shared/user-avatar";
 export { type UserSearchProps, UserSearch } from "@/components/shared/user-search";
 export {
+  MatrixMarkdown,
+  Text,
+  type MatrixMarkdownExtension,
+  type MatrixMarkdownProps,
+  type TextImageProps,
+} from "@/components/shared/text";
+export { CustomEmoji, type CustomEmojiProps } from "@/components/shared/custom-emoji";
+export type { MarkdownTextMatch, MarkdownTextPattern } from "@/lib/linkify-message";
+export { RoomLink, type RoomLinkProps } from "@/components/shared/text/room-link";
+export { UserLink, type UserLinkProps } from "@/components/shared/text/user-link";
+export { WebLink, type WebLinkProps } from "@/components/shared/text/web-link";
+export { EmailLink } from "@/components/shared/text/email-link";
+export { MatrixLinkContext, type TextLinkProps } from "@/components/shared/text/links";
+export type { MatrixLinkTarget, MatrixRoomTarget, MatrixUserTarget } from "@/lib/matrix-link";
+export {
   type UserSearchResultProps,
   UserSearchResult,
 } from "@/components/shared/user-search/result";

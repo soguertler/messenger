@@ -1,5 +1,6 @@
 import { SoundItemIcon } from "@/components/shared/sound-item-icon";
 import { CustomEmoji } from "@/components/shared/custom-emoji";
+import { Text } from "@/components/shared/text";
 import { useEffect, useState, type RefObject } from "react";
 import { AudioLines, Play } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@messenger/shadcn/ui";
@@ -100,9 +101,12 @@ export function Soundboard({
                   </span>
                 </h3>
                 {typeof attribution === "string" && attribution && (
-                  <p className="min-w-0 truncate text-xs text-muted-foreground" title={attribution}>
-                    {attribution}
-                  </p>
+                  <Text
+                    text={attribution}
+                    className="line-clamp-1 min-w-0 text-xs text-muted-foreground"
+                    title={attribution}
+                    openWebLinksInNewTab
+                  />
                 )}
               </div>
               <div className="grid grid-cols-3 gap-1.5">

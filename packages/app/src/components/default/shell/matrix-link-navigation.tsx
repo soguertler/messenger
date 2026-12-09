@@ -2,8 +2,10 @@ import { useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@messenger/shadcn/ui";
 import { useMessengerComponents } from "@/globals";
 import { useMessengerSession } from "@/session-context";
-import { matrixRoomTargetFromClick, type MatrixRoomTarget } from "@/lib/matrix-room-link";
+import type { MatrixLinkTarget, MatrixRoomTarget } from "@/lib/matrix-link";
 import { failure } from "@/lib/matrix";
+import { UserLinkProfile } from "@/components/default/shell/user-link-profile";
+import { MatrixLinkContext } from "@/components/shared/text/links";
 
 type RoomLinkDialog = {
   label: string;
@@ -12,7 +14,7 @@ type RoomLinkDialog = {
   error?: string;
 };
 
-export function RoomLinkNavigation({
+export function MatrixLinkNavigation({
   onOpen,
   children,
 }: {
@@ -22,6 +24,7 @@ export function RoomLinkNavigation({
   const { client } = useMessengerSession();
   const { Button } = useMessengerComponents();
   const [dialog, setDialog] = useState<RoomLinkDialog>();
+  const [userId, setUserId] = useState<string>();
   const request = useRef(0);
 
   function close() {
@@ -51,7 +54,7 @@ export function RoomLinkNavigation({
         } else {
           setDialog({
             label,
-            target: { id: resolved.id, via: [...new Set([...room.via, ...resolved.via])] },
+            target: { ...room, id: resolved.id, via: [...new Set([...room.via, ...resolved.via])] },
           });
         }
       },
@@ -78,20 +81,19 @@ export function RoomLinkNavigation({
     );
   }
 
+  function openLink(target: MatrixLinkTarget) {
+    if (target.kind === "room") {
+      setUserId(undefined);
+      openRoom(target);
+    } else {
+      close();
+      setUserId(target.id);
+    }
+  }
+
   return (
-    <>
-      <div
-        className="contents"
-        onClick={(event) => {
-          if (event.defaultPrevented) return;
-          const room = matrixRoomTargetFromClick(event.target);
-          if (!room) return;
-          event.preventDefault();
-          openRoom(room);
-        }}
-      >
-        {children}
-      </div>
+    <MatrixLinkContext.Provider value={openLink}>
+      {children}
       <Dialog open={!!dialog} onOpenChange={(open) => !open && close()}>
         <DialogContent>
           <DialogTitle>{dialog?.target ? "Join Matrix room" : "Open Matrix room"}</DialogTitle>
@@ -114,6 +116,14 @@ export function RoomLinkNavigation({
           )}
         </DialogContent>
       </Dialog>
-    </>
+      {userId && (
+        <UserLinkProfile
+          key={userId}
+          userId={userId}
+          onClose={() => setUserId(undefined)}
+          onOpen={onOpen}
+        />
+      )}
+    </MatrixLinkContext.Provider>
   );
 }

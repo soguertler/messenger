@@ -1,6 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { MatrixMarkdownExtension } from "@/components/shared/text";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { useMessengerSession } from "@/session-context";
 import { isMxc } from "@/lib/media-packs";
+
+export interface CustomEmojiProps {
+  url: string;
+  alt: string;
+  title?: string | undefined;
+  fallback?: ReactNode;
+  className?: string;
+}
 
 export function CustomEmoji({
   url,
@@ -8,13 +17,7 @@ export function CustomEmoji({
   title,
   fallback,
   className = "inline-block size-[1.4em] object-contain align-text-bottom",
-}: {
-  url: string;
-  alt: string;
-  title?: string | undefined;
-  fallback?: ReactNode;
-  className?: string;
-}) {
+}: CustomEmojiProps) {
   const { client } = useMessengerSession();
   const [image, setImage] = useState<{ url: string; src: string }>();
   useEffect(() => {
@@ -49,4 +52,12 @@ export function CustomEmoji({
       onError={() => setImage(undefined)}
     />
   );
+}
+
+export function registerEmoji(Emoji: ComponentType<CustomEmojiProps>): MatrixMarkdownExtension {
+  return {
+    renderImage({ formatted, marked, ...props }) {
+      return !formatted || marked ? <Emoji {...props} /> : undefined;
+    },
+  };
 }

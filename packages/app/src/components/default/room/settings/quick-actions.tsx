@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Check, Link, Star } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { failure } from "@/lib/matrix";
-import { roomPermalink } from "@/lib/matrix-room-link";
+import { matrixPermalink } from "@/lib/matrix-link";
 import type { SettingsEditorProps } from "@/components/default/room/settings";
 
 export function QuickActions({ room, settings, updateSettings }: SettingsEditorProps) {
@@ -30,7 +30,7 @@ export function QuickActions({ room, settings, updateSettings }: SettingsEditorP
   async function copyLink() {
     setError("");
     try {
-      await navigator.clipboard.writeText(roomPermalink(settings.alias || room.id));
+      await navigator.clipboard.writeText(matrixPermalink(settings.alias || room.id));
       setCopied(true);
     } catch (e) {
       setError(failure(e));

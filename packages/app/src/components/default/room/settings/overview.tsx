@@ -13,7 +13,7 @@ import {
 import { useMessengerComponents } from "@/globals";
 import { LeaveRoom, type LeaveRoomProps } from "@/components/default/room/settings/leave-room";
 import { QuickActions } from "@/components/default/room/settings/quick-actions";
-import { RoomTopic } from "@/components/default/room/settings/topic";
+import { RoomTopic } from "@/components/shared/room-topic";
 import type { SettingsEditorProps } from "@/components/default/room/settings";
 export const settingsPages = [
   { key: "Rooms", label: "Rooms", icon: Layers },
@@ -61,7 +61,7 @@ export function SettingsOverview({
       {(settings.topic || settings.canEditTopic || settings.encrypted) && (
         <div className="grid justify-items-start gap-2">
           {settings.topic ? (
-            <RoomTopic topic={settings.topic} />
+            <RoomTopic topic={settings.topic} className="self-stretch text-start" />
           ) : settings.canEditTopic ? (
             <Button variant="link" className="h-auto p-0" onClick={() => onSelect("General")}>
               Add topic
