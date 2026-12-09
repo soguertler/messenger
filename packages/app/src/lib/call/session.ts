@@ -103,7 +103,10 @@ export async function runCall({
   const voice = createVoiceOutput((identity) => roster.get(identity));
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<void>((resolve) => {
-    onAbort = resolve;
+    onAbort = () => {
+      microphone?.stop();
+      resolve();
+    };
     signal.addEventListener("abort", onAbort, { once: true });
   });
   try {
