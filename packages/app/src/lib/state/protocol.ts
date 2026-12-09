@@ -67,11 +67,14 @@ export const reads = [
   "roomWidgetMediaHistory",
   "roomWidgetUrl",
   "roomSettings",
+  "roomWidgetState",
+  "roomWidgetRelations",
   "roomWidgets",
   "searchUsers",
   "widgetAvatar",
 ] as const satisfies readonly (keyof MatrixClient)[];
 
+  "widgetTurnServers",
 export type RoomSnapshot = {
   joinedRooms: Room[];
   invites: RoomInvite[];
@@ -111,6 +114,11 @@ export interface WidgetPermissions {
   roomMessages: boolean;
 }
 
+  media: boolean;
+  deviceMessages: boolean;
+  roomPermissions: boolean;
+  identity: boolean;
+  rtc: boolean;
 export type Request =
   | { type: "login"; credentials: Credentials; account: string }
   | { type: "restore"; browser?: LegacyBrowserState }
@@ -136,6 +144,7 @@ export type Request =
   | { type: "widget"; args: Parameters<MatrixClient["startRoomWidget"]>; port: MessagePort }
   | { type: "openCall"; room: string; handle: string }
   | { type: "callBackend"; handle: string; method: CallMethod; args: unknown[] }
+  | { type: "uploadWidgetFile"; file: Blob }
   | { type: "closeCall"; handle: string }
   | { type: "cancel"; request: number };
 

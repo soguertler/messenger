@@ -1,6 +1,16 @@
 import type { RoomWidget } from "@messenger/bindings/client";
 import type { MatrixClient } from "@/lib/matrix";
 import type { WidgetPermissions } from "@/lib/state/protocol";
+import type { WidgetCapabilityReport } from "@/lib/call/widget-permissions";
+
+const turnServers = "town.robin.msc3846.turn_servers";
+const rtcMember = "org.matrix.msc4143.rtc.member";
+const uploadFile = "org.matrix.msc4039.upload_file";
+const downloadFile = "org.matrix.msc4039.download_file";
+const receiveState = "org.matrix.msc2762.receive.state_event:";
+const readEvents = "org.matrix.msc2876.read_events";
+const readRelations = "org.matrix.msc3869.read_relations";
+const fileLimit = 10 * 1024 * 1024;
 
 export function widgetUrl(value: string) {
   const url = new URL(value);
@@ -33,8 +43,9 @@ export async function connectWidget(
   roomId: string,
   widget: RoomWidget,
   frame: HTMLIFrameElement,
-  { roomEvents, roomMessages }: WidgetPermissions,
+  { roomEvents, roomMessages, ...extra }: WidgetPermissions,
   signal: AbortSignal,
+  onCapabilities: (report: WidgetCapabilityReport) => void,
 ) {
   const template = widgetTemplate(widgetUrl(widget.url));
   const expanded = widgetUrl(
@@ -46,13 +57,121 @@ export async function connectWidget(
   expanded.searchParams.set("widgetId", widget.id);
   expanded.searchParams.set("parentUrl", location.origin);
 
-  const session = await client.startRoomWidget(roomId, widget, roomEvents, roomMessages);
+  const session = await client.startRoomWidget(roomId, widget, roomEvents, roomMessages, extra);
   if (signal.aborted) {
     session.close();
     signal.throwIfAborted();
   }
   const target = frame.contentWindow;
   const post = (message: unknown) => target?.postMessage(message, expanded.origin);
+  let capabilityRequest: unknown;
+  let negotiated: Omit<WidgetCapabilityReport, "additional"> | undefined;
+  const runtimeRequests = new Set<string>();
+  const additionalRequests = new Set<string>();
+  function reportCapabilities() {
+    if (!negotiated) return;
+    const requested = new Set([...negotiated.requested, ...runtimeRequests]);
+    onCapabilities({
+      requested: [...requested],
+      additional: [...additionalRequests].filter((capability) => !requested.has(capability)),
+      approved: [
+        ...negotiated.approved,
+        ...(extra.identity && runtimeRequests.has("get_openid") ? ["get_openid"] : []),
+      ],
+    });
+  }
+  let declaredCapabilities: string[] = [];
+  let approvedMedia = new Set<string>();
+  let approvedState: string[] = [];
+  let approvedEvents = new Set<string>();
+  let transferring = false;
+  let turnApproved = false;
+  let relayWatch: AbortController | undefined;
+  let relayTimer: ReturnType<typeof setTimeout> | undefined;
+  function stopRelay() {
+    relayWatch?.abort();
+    relayWatch = undefined;
+    clearTimeout(relayTimer);
+  }
+  async function watchRelay(message: Record<string, unknown>) {
+    if (!turnApproved) {
+      post({ ...message, response: { error: { message: "Relay permission is off." } } });
+      return;
+    }
+    if (relayWatch) {
+      post({ ...message, response: {} });
+      return;
+    }
+    const watch = new AbortController();
+    relayWatch = watch;
+    async function refresh(initial: boolean) {
+      try {
+        const relay = await client.widgetTurnServers(roomId);
+        if (watch.signal.aborted || signal.aborted) return;
+        if (initial) post({ ...message, response: {} });
+        post({
+          api: "toWidget",
+          widgetId: widget.id,
+          action: "update_turn_servers",
+          requestId: crypto.randomUUID(),
+          data: relay,
+        });
+        relayTimer = setTimeout(
+          () => void refresh(false),
+          Math.max(1000, Math.min(3_600_000, relay.ttl * 800)),
+        );
+      } catch {
+        if (watch.signal.aborted || signal.aborted) return;
+        if (initial) {
+          stopRelay();
+          post({ ...message, response: { error: { message: "TURN servers are unavailable." } } });
+        } else relayTimer = setTimeout(() => void refresh(false), 15000);
+      }
+    }
+    await refresh(true);
+  }
+  async function transferFile(message: Record<string, unknown>, action: string) {
+    const data = message["data"];
+    try {
+      if (transferring || !approvedMedia.has(action)) throw new Error("File transfer unavailable.");
+      transferring = true;
+      try {
+        const response =
+          action === uploadFile
+            ? {
+                content_uri: await client.uploadWidgetFile(
+                  data && typeof data === "object" && "file" in data && data.file instanceof Blob
+                    ? data.file
+                    : new Blob(),
+                ),
+              }
+            : {
+                file: await client.packMedia(
+                  data &&
+                    typeof data === "object" &&
+                    "content_uri" in data &&
+                    typeof data.content_uri === "string" &&
+                    data.content_uri.length <= 2048
+                    ? data.content_uri
+                    : "",
+                  fileLimit,
+                  AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+                ),
+              };
+        if (!signal.aborted) {
+          const { ["data"]: _data, ...header } = message;
+          post({ ...header, response });
+        }
+      } finally {
+        transferring = false;
+      }
+    } catch {
+      if (!signal.aborted) {
+        const { ["data"]: _data, ...header } = message;
+        post({ ...header, response: { error: { message: "Widget file transfer failed." } } });
+      }
+    }
+  }
   async function sendAvatar(message: Record<string, unknown>) {
     const data = message["data"];
     const uri =
@@ -70,6 +189,93 @@ export async function connectWidget(
     }
     if (!signal.aborted)
       post({ ...message, response: { error: { message: "Room member avatar unavailable." } } });
+  }
+  async function sendRelations(message: Record<string, unknown>, data: Record<string, unknown>) {
+    try {
+      const room = data["room_id"];
+      const type = data["event_type"];
+      const parent = data["event_id"];
+      const from = data["from"];
+      const limit = data["limit"];
+      if (
+        (room !== undefined && room !== roomId) ||
+        data["rel_type"] !== "m.reference" ||
+        (type !== "net.nordeck.whiteboard.document.snapshot" &&
+          type !== "net.nordeck.whiteboard.document.chunk") ||
+        !approvedEvents.has(type) ||
+        typeof parent !== "string" ||
+        parent.length > 1024 ||
+        (from !== undefined && (typeof from !== "string" || from.length > 4096)) ||
+        (data["direction"] !== undefined && data["direction"] !== "b") ||
+        data["to"] !== undefined
+      ) {
+        throw new Error("Widget relation request is outside the granted scope.");
+      }
+      const response = await client.roomWidgetRelations(
+        roomId,
+        parent,
+        type,
+        from,
+        typeof limit === "number" && Number.isSafeInteger(limit)
+          ? Math.min(50, Math.max(1, limit))
+          : 50,
+      );
+      if (!signal.aborted) post({ ...message, response });
+    } catch (error) {
+      if (!signal.aborted)
+        post({
+          ...message,
+          response: {
+            error: {
+              message: error instanceof Error ? error.message : "Widget relations unavailable.",
+            },
+          },
+        });
+    }
+  }
+  async function sendRoomState(message: Record<string, unknown>, data: Record<string, unknown>) {
+    try {
+      const roomIds = data["room_ids"];
+      if (
+        roomIds !== undefined &&
+        (!Array.isArray(roomIds) || roomIds.length !== 1 || roomIds[0] !== roomId)
+      )
+        throw new Error("Widgets can only read state in their own room.");
+      const type = data["type"];
+      const key = data["state_key"];
+      if (
+        typeof type !== "string" ||
+        !type ||
+        type.includes("#") ||
+        (key !== true && typeof key !== "string")
+      )
+        throw new Error("Invalid widget state request.");
+      const filter = receiveState + type;
+      const keys = approvedState
+        .filter((capability) => capability.startsWith(filter + "#"))
+        .map((capability) => capability.slice(filter.length + 1));
+      const allKeys = approvedState.includes(filter);
+      if (key === true ? !allKeys && !keys.length : !allKeys && !keys.includes(key))
+        throw new Error("Widget state access was not granted.");
+      const limit = data["limit"];
+      const events = await client.roomWidgetState(
+        roomId,
+        type,
+        key === true ? (allKeys ? undefined : keys) : [key],
+        typeof limit === "number" && Number.isSafeInteger(limit)
+          ? Math.min(1000, Math.max(1, limit))
+          : 1000,
+      );
+      if (!signal.aborted) post({ ...message, response: { events } });
+    } catch (error) {
+      if (!signal.aborted)
+        post({
+          ...message,
+          response: {
+            error: { message: error instanceof Error ? error.message : "Room state unavailable." },
+          },
+        });
+    }
   }
   async function sendMediaHistory(message: Record<string, unknown>, type: string, limit: unknown) {
     try {
@@ -94,18 +300,39 @@ export async function connectWidget(
   let delayedLeaveRequest: string | undefined;
   let delayedLeaveId: string | undefined;
   function allowDelayedLeave(message: Record<string, unknown>, data: object) {
-    if (!roomEvents || typeof message["requestId"] !== "string") return false;
+    if (typeof message["requestId"] !== "string") return false;
     if (message["action"] === "org.matrix.msc4157.update_delayed_event") {
       return (
         !!delayedLeaveId &&
         "delay_id" in data &&
         data.delay_id === delayedLeaveId &&
         "action" in data &&
-        (data.action === "restart" || data.action === "send")
+        (data.action === "restart" || data.action === "send" || data.action === "cancel")
       );
     }
 
     if (
+      extra.rtc &&
+      !delayedLeaveRequest &&
+      "type" in data &&
+      data.type === rtcMember &&
+      "delay" in data &&
+      typeof data.delay === "number" &&
+      Number.isInteger(data.delay) &&
+      data.delay > 0 &&
+      data.delay <= 60_000 &&
+      "sticky_duration_ms" in data &&
+      typeof data.sticky_duration_ms === "number" &&
+      data.sticky_duration_ms > 0 &&
+      data.sticky_duration_ms <= 3_600_000 &&
+      !("parent_delay_id" in data)
+    ) {
+      delayedLeaveRequest = message["requestId"];
+      return true;
+    }
+
+    if (
+      !roomEvents ||
       delayedLeaveRequest ||
       !("delay" in data) ||
       data.delay !== 60_000 ||
@@ -140,21 +367,95 @@ export async function connectWidget(
     )
       return;
     const message = event.data as Record<string, unknown>;
+    if (
+      message["api"] === "fromWidget" &&
+      message["action"] === "org.matrix.msc2974.request_capabilities"
+    ) {
+      const data = message["data"];
+      if (
+        data &&
+        typeof data === "object" &&
+        "capabilities" in data &&
+        Array.isArray(data.capabilities)
+      ) {
+        for (const capability of data.capabilities) {
+          if (
+            typeof capability === "string" &&
+            capability.length <= 512 &&
+            additionalRequests.size < 256
+          )
+            additionalRequests.add(capability);
+        }
+        reportCapabilities();
+      }
+    }
+    if (
+      typeof capabilityRequest === "string" &&
+      message["api"] === "toWidget" &&
+      message["action"] === "capabilities" &&
+      message["requestId"] === capabilityRequest
+    ) {
+      const response = message["response"];
+      declaredCapabilities =
+        response &&
+        typeof response === "object" &&
+        "capabilities" in response &&
+        Array.isArray(response.capabilities)
+          ? response.capabilities.filter(
+              (value): value is string => typeof value === "string" && value.length <= 512,
+            )
+          : [];
+      capabilityRequest = undefined;
+    }
+    if (message["api"] === "fromWidget" && message["action"] === "watch_turn_servers") {
+      void watchRelay(message);
+      return;
+    }
+    if (message["api"] === "fromWidget" && message["action"] === "unwatch_turn_servers") {
+      stopRelay();
+      post({ ...message, response: {} });
+      return;
+    }
     if (message["api"] === "fromWidget" && message["action"] === "get_openid") {
-      post({
-        ...message,
-        response: { error: { message: "OpenID is unavailable in call widgets." } },
-      });
+      if (!runtimeRequests.has("get_openid")) {
+        runtimeRequests.add("get_openid");
+        reportCapabilities();
+      }
+      if (!extra.identity) {
+        post({
+          ...message,
+          response: { error: { message: "Identity verification is off for this widget." } },
+        });
+        return;
+      }
+    }
+    if (
+      message["api"] === "fromWidget" &&
+      (message["action"] === downloadFile || message["action"] === uploadFile)
+    ) {
+      if (message["action"] === downloadFile && !extra.media) void sendAvatar(message);
+      else void transferFile(message, message["action"]);
+      return;
+    }
+    const data = message["data"];
+    if (message["api"] === "fromWidget" && message["action"] === readRelations) {
+      void sendRelations(
+        message,
+        data && typeof data === "object" ? (data as Record<string, unknown>) : {},
+      );
       return;
     }
     if (
       message["api"] === "fromWidget" &&
-      message["action"] === "org.matrix.msc4039.download_file"
+      message["action"] === readEvents &&
+      typeof data === "object" &&
+      data &&
+      "state_key" in data &&
+      !("since" in data)
     ) {
-      void sendAvatar(message);
+      void sendRoomState(message, data as Record<string, unknown>);
       return;
     }
-    const data = message["data"];
     if (
       message["api"] === "fromWidget" &&
       (message["action"] === "org.matrix.msc4157.update_delayed_event" ||
@@ -173,7 +474,7 @@ export async function connectWidget(
     }
     if (
       message["api"] === "fromWidget" &&
-      message["action"] === "org.matrix.msc2876.read_events" &&
+      message["action"] === readEvents &&
       typeof data === "object" &&
       data &&
       "type" in data &&
@@ -185,6 +486,17 @@ export async function connectWidget(
     ) {
       void sendMediaHistory(message, data.type, "limit" in data ? data.limit : undefined);
       return;
+    }
+    if (
+      message["api"] === "fromWidget" &&
+      message["action"] === readEvents &&
+      data &&
+      typeof data === "object" &&
+      "limit" in data &&
+      typeof data.limit === "number" &&
+      Number.isSafeInteger(data.limit)
+    ) {
+      message["data"] = { ...data, limit: Math.min(250, Math.max(1, data.limit)) };
     }
     try {
       session.send(JSON.stringify(message));
@@ -208,6 +520,64 @@ export async function connectWidget(
       const message = await session.receive();
       if (message === undefined || signal.aborted) break;
       const reply = JSON.parse(message) as Record<string, unknown>;
+      if (reply["api"] === "toWidget" && reply["action"] === "capabilities")
+        capabilityRequest = reply["requestId"];
+      if (reply["api"] === "toWidget" && reply["action"] === "notify_capabilities") {
+        const data = reply["data"];
+        if (
+          typeof data === "object" &&
+          data &&
+          "requested" in data &&
+          Array.isArray(data.requested) &&
+          "approved" in data &&
+          Array.isArray(data.approved)
+        ) {
+          const requested = [...new Set([...data.requested, ...declaredCapabilities])];
+          if (requested.includes(uploadFile) && extra.media && !data.approved.includes(uploadFile))
+            data.approved.push(uploadFile);
+          turnApproved = extra.rtc && requested.includes(turnServers);
+          if (turnApproved && !data.approved.includes(turnServers)) data.approved.push(turnServers);
+          if (!turnApproved) stopRelay();
+          reply["data"] = { ...data, requested };
+          const approved = new Set<unknown>(data.approved);
+          approvedMedia = new Set(
+            extra.media ? [uploadFile, downloadFile].filter((action) => approved.has(action)) : [],
+          );
+          approvedState = data.approved.filter(
+            (capability): capability is string =>
+              typeof capability === "string" && capability.startsWith(receiveState),
+          );
+          const readEvent = "org.matrix.msc2762.receive.event:";
+          approvedEvents = new Set(
+            data.approved.flatMap((capability) =>
+              typeof capability === "string" && capability.startsWith(readEvent)
+                ? [capability.slice(readEvent.length)]
+                : [],
+            ),
+          );
+          negotiated = {
+            requested: requested.filter(
+              (capability): capability is string => typeof capability === "string",
+            ),
+            approved: data.approved.filter(
+              (capability): capability is string => typeof capability === "string",
+            ),
+          };
+          reportCapabilities();
+        }
+      }
+      if (reply["api"] === "fromWidget" && reply["action"] === "supported_api_versions") {
+        const response = reply["response"];
+        if (
+          response &&
+          typeof response === "object" &&
+          "supported_versions" in response &&
+          Array.isArray(response.supported_versions) &&
+          !response.supported_versions.includes("org.matrix.msc3869")
+        ) {
+          response.supported_versions.push("org.matrix.msc3869");
+        }
+      }
       if (
         delayedLeaveRequest &&
         reply["api"] === "fromWidget" &&
@@ -215,6 +585,7 @@ export async function connectWidget(
         reply["requestId"] === delayedLeaveRequest &&
         "response" in reply
       ) {
+        delayedLeaveRequest = undefined;
         const response = reply["response"];
         if (
           typeof response === "object" &&
@@ -227,6 +598,7 @@ export async function connectWidget(
       post(reply);
     }
   } finally {
+    stopRelay();
     window.removeEventListener("message", receive);
     signal.removeEventListener("abort", close);
     close();

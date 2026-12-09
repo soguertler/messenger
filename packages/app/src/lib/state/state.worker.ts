@@ -206,8 +206,23 @@ function widget(
 ) {
   const session = client.startRoomWidget(...args);
   port.onmessage = ({ data }: MessageEvent<string | null>) => {
-    if (data === null) session.close();
-    else session.send(data);
+    if (data === null) {
+      session.close();
+      return;
+    }
+    try {
+      session.send(data);
+    } catch (error) {
+      try {
+        const request = JSON.parse(data) as { api?: string; requestId?: string };
+        if (request.api === "fromWidget" && typeof request.requestId === "string")
+          port.postMessage(
+            JSON.stringify({ ...request, response: { error: { message: failure(error) } } }),
+          );
+      } catch {
+        // An unreadable request has no reply address.
+      }
+    }
   };
   void (async () => {
     try {
@@ -270,10 +285,25 @@ async function receive(id: number, request: Request) {
           request.url,
           request.allowed.roomEvents,
           request.allowed.roomMessages,
+          request.allowed.media,
+          request.allowed.deviceMessages,
+          request.allowed.roomPermissions,
+          request.allowed.identity,
+          request.allowed.rtc,
         ]);
-      const permission = await readState<[string, boolean, boolean?]>(client.store, key);
+      const permission = await readState<
+        [string, boolean, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?]
+      >(client.store, key);
       return permission?.[0] === request.url
-        ? { roomEvents: permission[1] === true, roomMessages: permission[2] === true }
+        ? {
+            roomEvents: permission[1] === true,
+            roomMessages: permission[2] === true,
+            media: permission[3] === true,
+            deviceMessages: permission[4] === true,
+            roomPermissions: permission[5] === true,
+            identity: permission[6] === true,
+            rtc: permission[7] === true,
+          }
         : undefined;
     }
     case "emojiRecents": {
@@ -308,10 +338,14 @@ async function receive(id: number, request: Request) {
         : readState(client.store, "selection");
     case "setMediaPackOrder":
       return writeState(client.store, mediaPackOrderKey(request.room, request.kind), request.keys);
+    case "setSoundOrder":
+      return writeState(client.store, soundOrderKey(request.room, request.pack), request.keys);
     case "cachedHistory":
       return (await readHistory(client.store, request.room)) ?? client.cachedHistory(request.room);
     case "timeline":
       return timeline(client, request.room, request.port);
+    case "uploadWidgetFile":
+      return client.uploadWidgetFile(request.file);
     case "widget":
       return widget(client, request.args, request.port);
     case "openCall": {
@@ -338,8 +372,6 @@ async function receive(id: number, request: Request) {
       } finally {
         pending.delete(result);
       }
-    case "setSoundOrder":
-      return writeState(client.store, soundOrderKey(request.room, request.pack), request.keys);
     }
     case "closeCall": {
       const call = callBackends.get(request.handle);
@@ -401,6 +433,16 @@ async function receive(id: number, request: Request) {
             indices.set(pack.roomId, index + 1);
             return groups.get(pack.roomId)?.[index] ?? pack;
           });
+          if (kind !== "sound") return orderedPacks;
+          return Promise.all(
+            orderedPacks.map(async (pack) => {
+              const soundOrder = await readState<string[]>(
+                client.store,
+                soundOrderKey(pack.roomId, pack.key),
+              );
+              return soundOrder ? { ...pack, soundOrder } : pack;
+            }),
+          );
         }
         const result: unknown = await Reflect.apply(client[method], client, args);
         if (
@@ -433,16 +475,6 @@ self.addEventListener("message", ({ data }: MessageEvent<{ id: number; request: 
         id,
         error: failure(error),
         ...(typeof errcode === "string" && { errcode }),
-          if (kind !== "sound") return orderedPacks;
-          return Promise.all(
-            orderedPacks.map(async (pack) => {
-              const soundOrder = await readState<string[]>(
-                client.store,
-                soundOrderKey(pack.roomId, pack.key),
-              );
-              return soundOrder ? { ...pack, soundOrder } : pack;
-            }),
-          );
         ...(typeof httpStatus === "number" && { httpStatus }),
       });
     },

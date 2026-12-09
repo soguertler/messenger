@@ -499,6 +499,22 @@ export class MatrixClient {
   async roomWidgetAvatar(roomId: string, uri: string): Promise<Blob | undefined> {
     const bytes = await this.raw.room_widget_avatar(roomId, uri);
     return bytes && blob(bytes);
+  async roomWidgetRelations(
+    roomId: string,
+    eventId: string,
+    type: string,
+    from: string | undefined,
+    limit: number,
+  ) {
+    return z
+      .object({ chunk: z.array(z.unknown()), next_batch: z.string().nullable() })
+      .parse(JSON.parse(await this.raw.room_widget_relations(roomId, eventId, type, from, limit)));
+  }
+  async roomWidgetState(roomId: string, type: string, keys: string[] | undefined, limit: number) {
+    return z
+      .array(z.unknown())
+      .parse(JSON.parse(await this.raw.room_widget_state(roomId, type, keys, limit)));
+  }
   }
   removeRoomWidget(roomId: string, id: string) {
     return this.raw.remove_room_widget(roomId, id);
@@ -506,14 +522,43 @@ export class MatrixClient {
   roomWidgetUrl(roomId: string, widget: RoomWidget, template: string, language: string) {
     return this.raw.room_widget_url(roomId, widget.id, template, language);
   }
-  startRoomWidget(roomId: string, widget: RoomWidget, roomAccess: boolean, roomMessages = false) {
+  async widgetTurnServers(roomId: string) {
+    return z
+      .object({
+        username: z.string(),
+        password: z.string(),
+        uris: z.array(z.string()),
+        ttl: z.number(),
+      })
+      .parse(JSON.parse(await this.raw.widget_turn_servers(roomId)));
+  }
+  async uploadWidgetFile(file: Blob) {
+    if (!file.size || file.size > 10 * 1024 * 1024)
+      throw new Error("Widget files must be 10 MiB or smaller.");
+    return this.raw.upload_pack_media(
+      file.type || "application/octet-stream",
+      new Uint8Array(await file.arrayBuffer()),
+    );
+  }
+  startRoomWidget(
+    roomId: string,
+    widget: RoomWidget,
+    roomAccess: boolean,
+    roomMessages = false,
+    extra?: {
+      media: boolean;
+      deviceMessages: boolean;
+      roomPermissions: boolean;
+      identity?: boolean;
+      rtc?: boolean;
+    },
+  ) {
     return this.raw.start_room_widget(
       roomId,
       widget.id,
       widget.url,
       widget.waitForLoad,
-      roomAccess,
-      roomMessages,
+      JSON.stringify({ roomAccess, roomMessages, ...extra }),
     );
   }
   async attachmentPreview(

@@ -170,6 +170,10 @@ class SessionClient {
     });
   }
 
+  uploadWidgetFile(file: Blob) {
+    return this.connection.request<string>({ type: "uploadWidgetFile", file });
+  }
+
   getRooms = () => this.connection.getRooms();
   subscribeRooms = (listener: () => void) => this.connection.subscribeRooms(listener);
 
@@ -184,14 +188,14 @@ class SessionClient {
     return this.connection.request<void>({ type: "setMediaPackOrder", room, kind, keys });
   }
 
-  cachedHistory(room: string) {
-    return this.connection.request<Awaited<ReturnType<BindingsClient["cachedHistory"]>>>({
-      type: "cachedHistory",
-      room,
   setSoundOrder(room: string, pack: string, keys: string[]) {
     return this.connection.request<void>({ type: "setSoundOrder", room, pack, keys });
   }
 
+  cachedHistory(room: string) {
+    return this.connection.request<Awaited<ReturnType<BindingsClient["cachedHistory"]>>>({
+      type: "cachedHistory",
+      room,
     });
   }
 

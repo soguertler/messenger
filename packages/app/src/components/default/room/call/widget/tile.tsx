@@ -1,5 +1,5 @@
 import { WidgetIcon } from "@/components/shared/widget-icon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Shield, X } from "lucide-react";
 import type { RoomWidget } from "@messenger/bindings/client";
 import { Switch } from "@messenger/shadcn/ui";
@@ -8,19 +8,70 @@ import { useMessengerSession } from "@/session-context";
 import { connectWidget } from "@/lib/call/widget";
 import { failure } from "@/lib/matrix";
 import type { WidgetPermissions } from "@/lib/state/protocol";
+import {
+  requestedWidgetPermissions,
+  type WidgetCapabilityReport,
+} from "@/lib/call/widget-permissions";
 
 const permissionOptions = [
   {
     key: "roomEvents",
     label: "Allow room widget events",
-    description: "Read and send supported widget events in this room.",
+    title: "Widget events",
+    description: "Read and post app data. See the room name and member profiles.",
   },
   {
     key: "roomMessages",
     label: "Allow room messages",
-    description: "Read messages in this room and post notice replies as you.",
+    title: "Room messages",
+    description: "Read supported chat messages and post notice replies under your name.",
+  },
+  {
+    key: "media",
+    label: "Allow Matrix files",
+    title: "Matrix files",
+    description:
+      "Upload and fetch up to 10 MiB per file. Known media links can include files outside this room. Messenger does not add encryption to uploads.",
+  },
+  {
+    key: "deviceMessages",
+    label: "Allow device messaging",
+    title: "Device messaging",
+    description:
+      "Exchange supported connection signals with devices, including devices outside this room.",
+  },
+  {
+    key: "roomPermissions",
+    label: "Allow room permission changes",
+    title: "Room permission changes",
+    description:
+      "Read and change who can post, edit settings, or moderate, using your Matrix privileges.",
+  },
+  {
+    key: "identity",
+    label: "Allow identity verification",
+    title: "Identity verification",
+    description:
+      "Share a temporary Matrix identity token. The widget can use it to identify you to external services.",
+  },
+  {
+    key: "rtc",
+    label: "Allow real-time connections",
+    title: "Real-time connections",
+    description:
+      "Use relay credentials and publish connection status for collaboration. Messenger limits status updates to supported apps in this room.",
   },
 ] as const;
+
+const noPermissions: WidgetPermissions = {
+  roomEvents: false,
+  roomMessages: false,
+  media: false,
+  deviceMessages: false,
+  roomPermissions: false,
+  identity: false,
+  rtc: false,
+};
 
 export interface WidgetTileProps {
   roomId: string;
@@ -53,11 +104,19 @@ function WidgetTileContent({
   const { client } = useMessengerSession();
   const { Button } = useMessengerComponents();
   const [access, setAccess] = useState<WidgetPermissions>();
-  const [grant, setGrant] = useState<WidgetPermissions>({ roomEvents: false, roomMessages: false });
+  const [grant, setGrant] = useState<WidgetPermissions>(noPermissions);
   const [loadingPermission, setLoadingPermission] = useState(true);
+  const [capabilities, setCapabilities] = useState<WidgetCapabilityReport>();
+  const discovering = useRef(false);
   const [error, setError] = useState("");
   const ref = useRef<HTMLIFrameElement>(null);
+  const permissionId = useId();
   const { id, url, waitForLoad, name } = widget;
+  const requested = requestedWidgetPermissions(capabilities?.requested ?? []);
+  const options = permissionOptions.filter(({ key }) => requested.has(key));
+  const capabilityList = capabilities
+    ? [...capabilities.requested, ...capabilities.additional]
+    : [];
 
   useEffect(() => {
     let active = true;
@@ -83,11 +142,23 @@ function WidgetTileContent({
     if (!frame || access === undefined) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void connectWidget(client, roomId, { id, url, waitForLoad, name }, frame, access, signal).catch(
-      (cause: unknown) => {
-        if (!signal.aborted) setError(failure(cause));
+    void connectWidget(
+      client,
+      roomId,
+      { id, url, waitForLoad, name },
+      frame,
+      access,
+      signal,
+      (report) => {
+        setCapabilities(report);
+        if (discovering.current) {
+          discovering.current = false;
+          if (report.requested.length > 0) setAccess(undefined);
+        }
       },
-    );
+    ).catch((cause: unknown) => {
+      if (!signal.aborted) setError(failure(cause));
+    });
     return () => controller.abort();
   }, [access, client, roomId, id, url, waitForLoad, name]);
 
@@ -119,8 +190,15 @@ function WidgetTileContent({
             variant="ghost"
             size="icon-xs"
             aria-label="Widget permissions"
-            title="Widget permissions"
-            onClick={() => setAccess(undefined)}
+            title={
+              capabilityList.some((capability) => !capabilities?.approved.includes(capability))
+                ? "Review ungranted permissions"
+                : "Widget permissions"
+            }
+            onClick={() => {
+              discovering.current = false;
+              setAccess(undefined);
+            }}
           >
             <Shield />
           </Button>
@@ -142,8 +220,8 @@ function WidgetTileContent({
           ref={ref}
           title={name || "Room widget"}
           className={`min-h-0 w-full flex-1 border-0 ${compact || error ? "hidden" : ""}`}
-          sandbox="allow-scripts allow-same-origin allow-forms"
-          allow="autoplay"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          allow="autoplay; clipboard-write; fullscreen"
           referrerPolicy="no-referrer"
         />
       )}
@@ -182,43 +260,76 @@ function WidgetTileContent({
               </>
             ) : (
               <>
-                <div className="divide-y overflow-hidden rounded-lg border bg-muted/40">
-                  {permissionOptions.map(({ key, label, description }) => (
-                    <label
-                      key={key}
-                      className="flex items-center justify-between gap-3 px-2.5 py-2"
-                    >
-                      <span className="grid gap-0.5 text-xs">
-                        <span className="font-medium">{label}</span>
-                        <span className="text-muted-foreground">{description}</span>
-                      </span>
-                      <Switch
-                        aria-label={label}
-                        checked={grant[key]}
-                        onCheckedChange={(checked) =>
-                          setGrant((previous) => ({ ...previous, [key]: checked }))
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={grant.roomEvents && grant.roomMessages}
-                    onClick={() => setGrant({ roomEvents: true, roomMessages: true })}
+                {options.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label="Widget permissions"
+                    className="divide-y overflow-hidden rounded-lg border bg-muted/40"
                   >
-                    Allow all
-                  </Button>
+                    {options.map(({ key, title, label, description }) => (
+                      <div key={key} className="flex items-start gap-3 px-2.5 py-2">
+                        <details className="min-w-0 flex-1 text-xs">
+                          <summary className="cursor-pointer py-0.5 font-medium">{title}</summary>
+                          <p id={`${permissionId}-${key}`} className="mt-1 text-muted-foreground">
+                            {description}
+                          </p>
+                        </details>
+                        <Switch
+                          aria-label={label}
+                          aria-describedby={`${permissionId}-${key}`}
+                          checked={grant[key]}
+                          onCheckedChange={(checked) =>
+                            setGrant((previous) => ({ ...previous, [key]: checked }))
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {capabilities && capabilityList.length > 0 && (
+                  <details className="rounded-lg border px-2.5 py-2 text-xs">
+                    <summary className="cursor-pointer font-medium">
+                      Requested permissions ({capabilityList.length})
+                    </summary>
+                    <ul className="mt-1.5 grid max-h-32 list-disc gap-1 overflow-y-auto pe-1 ps-4 text-muted-foreground">
+                      {capabilityList.map((capability) => (
+                        <li key={capability} className="wrap-anywhere">
+                          <span className="block">{capability}</span>
+                          <span className="block text-xs">
+                            {capabilities.approved.includes(capability) ? "Granted" : "Not granted"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                <div className="flex gap-2">
+                  {options.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={options.every(({ key }) => grant[key])}
+                      onClick={() => {
+                        const next = { ...noPermissions };
+                        for (const { key } of options) next[key] = true;
+                        setGrant(next);
+                      }}
+                    >
+                      Allow all
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="sm"
                     className="flex-1"
                     onClick={() => {
-                      void client.widgetPermission(roomId, id, url, grant).catch(() => undefined);
-                      setAccess(grant);
+                      const next = { ...noPermissions };
+                      for (const { key } of options) next[key] = grant[key];
+                      discovering.current = capabilities === undefined;
+                      void client.widgetPermission(roomId, id, url, next).catch(() => undefined);
+                      setGrant(next);
+                      setAccess(next);
                     }}
                   >
                     Load widget
