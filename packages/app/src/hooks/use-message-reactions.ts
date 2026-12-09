@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { MatrixClient } from "@/lib/matrix";
 import type { HistoryPage, TimelineEvent } from "@/lib/types";
 import { indexReactions } from "@/lib/reactions";
@@ -15,18 +15,21 @@ export function useMessageReactions<T extends HistoryPage>(
     currentReactions.current = reactions;
   }, [reactions]);
   const pendingReactions = useRef(new Set<string>());
-  function toggleReaction(target: string, key: string) {
-    const operation = JSON.stringify([target, key]);
-    const pending = pendingReactions.current;
-    if (pending.has(operation)) return Promise.resolve();
-    pending.add(operation);
-    const own = currentReactions.current
-      .get(target)
-      ?.find((reaction) => reaction.key === key)?.ownEventIds;
-    return updateReaction(client, roomId, target, key, own, setHistory).finally(() =>
-      pending.delete(operation),
-    );
-  }
+  const toggleReaction = useCallback(
+    (target: string, key: string) => {
+      const operation = JSON.stringify([target, key]);
+      const pending = pendingReactions.current;
+      if (pending.has(operation)) return Promise.resolve();
+      pending.add(operation);
+      const own = currentReactions.current
+        .get(target)
+        ?.find((reaction) => reaction.key === key)?.ownEventIds;
+      return updateReaction(client, roomId, target, key, own, setHistory).finally(() =>
+        pending.delete(operation),
+      );
+    },
+    [client, roomId, setHistory],
+  );
   return { reactions, toggleReaction };
 }
 

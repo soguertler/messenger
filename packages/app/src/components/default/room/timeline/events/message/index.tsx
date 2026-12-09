@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { failure } from "@/lib/matrix";
 import { useMessengerComponents } from "@/globals";
 import {
@@ -35,20 +35,32 @@ export interface MessageEventProps extends EventRendererProps {
 }
 
 const attachments = new Set(["m.image", "m.file", "m.audio", "m.video"]);
+const defaultComponents = {};
 
-export function MessageEvent({ consecutive = [], components = {}, ...first }: MessageEventProps) {
+export function MessageEvent({
+  consecutive = [],
+  components = defaultComponents,
+  ...first
+}: MessageEventProps) {
   const { MessageHeader: MessageHeaderView = MessageHeader } = components;
   return (
     <div className="grid gap-1">
       <MessageHeaderView sender={first.sender} timestamp={first.event.origin_server_ts} />
       {[first, ...consecutive].map((item) => (
-        <MessageRow key={item.eventKey ?? item.event.event_id} {...item} components={components} />
+        <MessageRow
+          key={item.eventKey ?? item.event.event_id}
+          event={item.event}
+          reactions={item.reactions}
+          toggleReaction={item.toggleReaction}
+          outgoing={item.outgoing}
+          components={components}
+        />
       ))}
     </div>
   );
 }
 
-function MessageRow({
+const MessageRow = memo(function MessageRow({
   event,
   reactions = [],
   toggleReaction,
@@ -110,4 +122,4 @@ function MessageRow({
       {reactionError && <p role="alert">{reactionError}</p>}
     </div>
   );
-}
+});
