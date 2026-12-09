@@ -1,3 +1,4 @@
+use matrix_sdk::ruma::UserId;
 use matrix_sdk::ruma::api::client::presence::get_presence;
 use matrix_sdk::ruma::api::client::presence::set_presence;
 use matrix_sdk::ruma::presence::PresenceState;
@@ -10,10 +11,19 @@ use crate::upstream;
 #[wasm_bindgen]
 impl MatrixClient {
     pub async fn account_profile(&self) -> Result<String, JsError> {
+        let user = self
+            .client
+            .user_id()
+            .ok_or_else(|| JsError::new("Not signed in"))?;
+        self.user_profile(user.as_str()).await
+    }
+
+    pub async fn user_profile(&self, user: &str) -> Result<String, JsError> {
+        let user = UserId::parse(user).map_err(upstream)?;
         let profile = self
             .client
             .account()
-            .fetch_user_profile()
+            .fetch_user_profile_of(&user)
             .await
             .map_err(upstream)?;
         Ok(

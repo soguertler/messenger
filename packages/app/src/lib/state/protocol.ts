@@ -73,6 +73,7 @@ export const reads = [
   "roomSettings",
   "roomWidgets",
   "searchUsers",
+  "userProfile",
   "widgetAvatar",
   "widgetTurnServers",
 ] as const satisfies readonly (keyof MatrixClient)[];

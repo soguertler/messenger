@@ -134,6 +134,11 @@ export class MatrixClient {
       .object({ name: z.string().nullish(), avatarUrl: z.string().nullish() })
       .parse(JSON.parse(await this.raw.account_profile()));
   }
+  async userProfile(userId: string) {
+    return z
+      .object({ name: z.string().nullish(), avatarUrl: z.string().nullish() })
+      .parse(JSON.parse(await this.raw.user_profile(userId)));
+  }
   async accountPresence() {
     return presence.parse(await this.raw.account_presence());
   }
