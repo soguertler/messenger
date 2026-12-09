@@ -24,11 +24,6 @@ interface Revision {
 
 export function applyMessageEdits(events: TimelineEvent[], start = 0) {
   const originals = new Map(events.map((event) => [event.event_id, event]));
-  const redacted = new Set(
-    events
-      .filter((event) => event.type === "m.room.redaction")
-      .map((event) => event.content["redacts"] ?? event["redacts"]),
-  );
   const latest = new Map<string, Revision>();
 
   function consider(original: TimelineEvent, edit: unknown) {
@@ -47,7 +42,6 @@ export function applyMessageEdits(events: TimelineEvent[], start = 0) {
       typeof id !== "string" ||
       typeof timestamp !== "number" ||
       !object(content) ||
-      redacted.has(id) ||
       originals.get(id)?.unsigned?.["redacted_because"]
     )
       return;
@@ -81,7 +75,7 @@ export function applyMessageEdits(events: TimelineEvent[], start = 0) {
   return events.slice(start).flatMap((event) => {
     if (replacementTarget(event)) return [];
     if (event.type !== "m.room.message") return [event];
-    if (event.unsigned?.["redacted_because"] || redacted.has(event.event_id)) return [];
+    if (event.unsigned?.["redacted_because"]) return [];
     const edit = latest.get(event.event_id);
     if (!edit) return [event];
     const content = { ...edit.content };

@@ -9,6 +9,7 @@ use crate::MatrixClient;
 
 #[wasm_bindgen]
 pub struct RoomTimeline {
+    room: matrix_sdk::Room,
     updates: Mutex<broadcast::Receiver<RoomUpdate>>,
     closed: watch::Sender<bool>,
 }
@@ -34,6 +35,7 @@ impl MatrixClient {
 
     pub fn room_timeline(&self, room_id: &str) -> Result<RoomTimeline, JsError> {
         Ok(RoomTimeline {
+            room: self.room(room_id)?,
             updates: Mutex::new(self.room(room_id)?.subscribe_to_updates()),
             closed: watch::channel(false).0,
         })
@@ -61,8 +63,40 @@ impl RoomTimeline {
                         return Some("null".into());
                     }
                     if !timeline.events.is_empty() {
-                        let events: Vec<_> =
-                            timeline.events.iter().map(|event| event.raw()).collect();
+                        let mut events: Vec<_> = timeline
+                            .events
+                            .iter()
+                            .map(|event| event.raw().clone())
+                            .collect();
+                        let mut targets = std::collections::HashSet::new();
+                        for event in &timeline.events {
+                            let raw = event.raw();
+                            if raw.get_field::<String>("type").ok().flatten().as_deref()
+                                != Some("m.room.redaction")
+                            {
+                                continue;
+                            }
+                            let Ok(value) = raw.deserialize_as_unchecked::<serde_json::Value>()
+                            else {
+                                continue;
+                            };
+                            if let Some(target) = value["content"]["redacts"]
+                                .as_str()
+                                .or(value["redacts"].as_str())
+                                && let Ok(id) = matrix_sdk::ruma::EventId::parse(target)
+                            {
+                                targets.insert(id);
+                            }
+                        }
+                        for target in targets {
+                            if let Ok(event) = self.room.event(&target, None).await
+                                && let Ok(Some(unsigned)) =
+                                    event.raw().get_field::<serde_json::Value>("unsigned")
+                                && unsigned["redacted_because"].is_object()
+                            {
+                                events.push(event.raw().clone());
+                            }
+                        }
                         return Some(json!(events).to_string());
                     }
                 }

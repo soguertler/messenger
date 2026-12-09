@@ -7,19 +7,9 @@ export interface Reaction {
 }
 
 export function indexReactions(events: TimelineEvent[], userId: string) {
-  const redacted = new Set(
-    events
-      .filter((event) => event.type === "m.room.redaction")
-      .map((event) => event.content["redacts"] ?? event["redacts"]),
-  );
   const targets = new Map<string, Map<string, Map<string, string[]>>>();
   for (const event of events) {
-    if (
-      event.type !== "m.reaction" ||
-      redacted.has(event.event_id) ||
-      event.unsigned?.["redacted_because"]
-    )
-      continue;
+    if (event.type !== "m.reaction" || event.unsigned?.["redacted_because"]) continue;
     const relation = event.content["m.relates_to"];
     if (
       !relation ||

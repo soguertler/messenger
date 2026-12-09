@@ -52,8 +52,13 @@ async function updateReaction<T extends HistoryPage>(
     setHistory((current) => ({ ...current, events: mergeEvents(current.events, [event]) }));
   }
   if (own?.length) {
-    for (const id of own)
-      record(await client.removeReaction(roomId, id), "m.room.redaction", { redacts: id });
+    for (const id of own) {
+      await client.removeReaction(roomId, id);
+      setHistory((current) => ({
+        ...current,
+        events: current.events.filter((event) => event.event_id !== id),
+      }));
+    }
   } else {
     record(await client.sendReaction(roomId, target, key), "m.reaction", {
       "m.relates_to": { rel_type: "m.annotation", event_id: target, key },
