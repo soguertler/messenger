@@ -1,3 +1,4 @@
+import { LoaderCircle } from "lucide-react";
 import { GlobalSearch, type GlobalSearchProps } from "@/components/default/shell/global-search";
 import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 import { useMessengerSession } from "@/session-context";
@@ -154,32 +155,49 @@ export function Workspace({
   const activeVideoRoom =
     activeCall && callRoom?.isVideo ? joinedRooms.find(({ id }) => id === callRoom.id) : undefined;
   // Keep the call room first so navigation cannot move its live iframes in the DOM.
-  const displayedRooms = activeVideoRoom
-    ? [activeVideoRoom, ...(!spaceHome && room?.id !== activeVideoRoom.id ? [room] : [])]
-    : spaceHome
-      ? []
-      : [room];
+  const waitingForRooms = !synced && joinedRooms.length === 0;
+  const displayedRooms = waitingForRooms
+    ? []
+    : activeVideoRoom
+      ? [activeVideoRoom, ...(!spaceHome && room?.id !== activeVideoRoom.id ? [room] : [])]
+      : spaceHome
+        ? []
+        : [room];
   function joinCallRoom(target: MatrixRoom) {
     if (activeCall && target.id === callRoom?.id) return;
     setCallRoom(target);
     joinCall();
   }
   const error = sessionError || roomError;
+  const syncStatus = !synced && (
+    <div
+      role="status"
+      className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
+    >
+      {!roomError && (
+        <LoaderCircle aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
+      )}
+      {roomError ? "Couldn’t sync rooms. Retrying…" : "Syncing rooms…"}
+    </div>
+  );
 
   return (
     <MatrixLinkNavigation onOpen={openWhenJoined}>
       <SidebarView
         search={
-          <SearchView
-            rooms={joinedRooms}
-            openRoom={(target, event) => {
-              if (target.isSpace) selectSpace(target.id);
-              else {
-                if (event) setSearchJump((jump) => jump + 1);
-                go({ room: target.id, space: parentOf(target.id), event });
-              }
-            }}
-          />
+          <>
+            <SearchView
+              rooms={joinedRooms}
+              openRoom={(target, event) => {
+                if (target.isSpace) selectSpace(target.id);
+                else {
+                  if (event) setSearchJump((jump) => jump + 1);
+                  go({ room: target.id, space: parentOf(target.id), event });
+                }
+              }}
+            />
+            {!waitingForRooms && syncStatus}
+          </>
         }
         spaceNavigation={{ spaces, activeVideoSpaces, root, space, subspaces, selectSpace }}
         joinedSpaceIds={joinedRooms.filter((room) => room.isSpace).map((room) => room.id)}
@@ -213,6 +231,11 @@ export function Workspace({
           onCreated={(id) => setPendingOpen({ id, parentId: space.id })}
         />
       )}
+      {waitingForRooms && (
+        <section className="messenger-room min-w-0 flex-1 items-center justify-center gap-2 px-4 text-center">
+          {syncStatus}
+        </section>
+      )}
       {displayedRooms.map((displayedRoom) => {
         const visible = !spaceHome && displayedRoom?.id === room?.id;
         const callInRoom = !!displayedRoom && displayedRoom.id === callRoom?.id;
@@ -230,7 +253,11 @@ export function Workspace({
               settingsOpen={visible && location.panel === "settings"}
               onSettingsChange={(open) => {
                 if (visible)
-                  go({ room: selectedId, space: space?.id, panel: open ? "settings" : undefined });
+                  go({
+                    room: selectedId,
+                    space: space?.id,
+                    panel: open ? "settings" : undefined,
+                  });
               }}
               room={displayedRoom}
               call={{
