@@ -21,10 +21,17 @@ export function attachmentDetails(content: TimelineEvent["content"]) {
   const metadata: Record<string, unknown> =
     info && typeof info === "object" ? (info as Record<string, unknown>) : {};
   const { size, mimetype, thumbnail_url, thumbnail_file } = metadata;
+  const thumbnailInfo = metadata["thumbnail_info"];
+  const thumbnailMetadata =
+    thumbnailInfo && typeof thumbnailInfo === "object"
+      ? (thumbnailInfo as Record<string, unknown>)
+      : {};
+  const dimensions = mediaDimensions(metadata) ?? mediaDimensions(thumbnailMetadata);
   const bytes = typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : undefined;
   return {
     name: attachmentName(content),
     bytes,
+    dimensions,
     size:
       bytes === undefined
         ? undefined
@@ -34,4 +41,19 @@ export function attachmentDetails(content: TimelineEvent["content"]) {
     thumbnail: mediaSource(thumbnail_url, thumbnail_file),
     hasCaption: typeof filename === "string" && body !== filename,
   };
+}
+
+function mediaDimensions({ w, h }: Record<string, unknown>) {
+  if (
+    typeof w === "number" &&
+    Number.isInteger(w) &&
+    w > 0 &&
+    w <= 32768 &&
+    typeof h === "number" &&
+    Number.isInteger(h) &&
+    h > 0 &&
+    h <= 32768
+  )
+    return { width: w, height: h };
+  return undefined;
 }

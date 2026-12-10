@@ -9,6 +9,7 @@ export function useAttachmentPreview(
   readText: boolean,
   attempt: number,
   thumbnailSize?: number,
+  retry = 0,
 ) {
   const { client } = useMessengerSession();
   const [result, setResult] = useState<{ url: string; text?: string } | "failed">();
@@ -47,7 +48,7 @@ export function useAttachmentPreview(
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [sourceKey, client, readText, attempt, thumbnailSize]);
+  }, [sourceKey, client, readText, attempt, thumbnailSize, retry]);
   return {
     preview: result === "failed" ? undefined : result,
     failed: result === "failed",

@@ -15,7 +15,7 @@ export function AttachmentPreview({ kind, name, url, text, onError }: Attachment
         <img
           src={url}
           alt={name}
-          className="max-h-80 max-w-full rounded-md object-contain"
+          className="h-full max-h-80 w-full min-w-0 object-contain"
           onError={onError}
         />
       );
@@ -25,12 +25,14 @@ export function AttachmentPreview({ kind, name, url, text, onError }: Attachment
           src={url}
           controls
           preload="metadata"
-          className="max-h-80 max-w-full"
+          className="h-full max-h-80 w-full min-w-0 object-contain"
           onError={onError}
         />
       );
     case "audio":
-      return <audio src={url} controls preload="metadata" onError={onError} />;
+      return (
+        <audio src={url} controls preload="metadata" className="w-full min-w-0" onError={onError} />
+      );
     case "text":
       return (
         <pre className="max-h-48 max-w-full overflow-auto rounded bg-muted p-3 text-xs">{text}</pre>
