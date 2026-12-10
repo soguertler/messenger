@@ -13,13 +13,16 @@ export function ReadIndicator({ readers, components = {} }: ReadIndicatorProps) 
     <div
       role="group"
       aria-label={`Read by ${readers.join(", ")}`}
-      className="flex items-center justify-end gap-1 px-2 py-0.5"
+      className="flex items-center justify-end -space-x-1 px-2 py-0.5"
     >
       {readers.slice(0, 4).map((user) => (
         <Avatar key={user} userId={user} avatarOnly components={components} />
       ))}
       {extra > 0 && (
-        <span className="text-xs text-muted-foreground" title={readers.slice(4).join("\n")}>
+        <span
+          className="relative rounded-full bg-muted px-1 text-[10px] ring-1 ring-background"
+          title={readers.slice(4).join("\n")}
+        >
           +{extra}
         </span>
       )}
