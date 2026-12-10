@@ -106,6 +106,8 @@ h2 {
 .timeline-content {
   flex: none;
   min-height: 100%;
+  padding-block-end: 0.5rem;
+  font-size: 0.9375rem;
 }
 .timeline-content > ol > li {
   padding-inline: 0.75rem;
