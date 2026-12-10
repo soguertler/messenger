@@ -107,6 +107,16 @@ export function Composer({
     }
   }
 
+  function pasteImages(event: ClipboardEvent<HTMLInputElement>) {
+    if (!attachFiles) return;
+    const images = Array.from(event.clipboardData.files).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (!images.length) return;
+    event.preventDefault();
+    attachFiles(images);
+  }
+
   function choose(entry: EmojiChoice, replace = false) {
     const element = input.current;
     const start =
@@ -163,6 +173,7 @@ export function Composer({
             onScroll={(event) => setScroll(event.currentTarget.scrollLeft)}
             onCopy={copySelection}
             onCut={copySelection}
+            onPaste={pasteImages}
             onChange={(event) => {
               const { value, selectionStart } = event.currentTarget;
               const position = selectionStart ?? value.length;
