@@ -168,8 +168,19 @@ async function start(client: MatrixClient, server: string, activate = false) {
       }
       earlyRetryAvailable = true;
     } catch (error) {
+      if (active !== client) return;
+      let message = failure(error);
+      if (error instanceof Error && "errcode" in error && error.errcode === "M_UNKNOWN_TOKEN") {
+        try {
+          await navigator.locks.request("messenger.session", () => endSession(client.store, true));
+          active = undefined;
+          wakeSync = undefined;
+          return;
+        } catch (cleanupError) {
+          message = failure(cleanupError);
+        }
+      }
       delay = 5000;
-      const message = failure(error);
       changed = snapshot.error !== message;
       snapshot = { ...snapshot, error: message };
     }

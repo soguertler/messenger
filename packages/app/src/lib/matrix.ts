@@ -56,6 +56,12 @@ export async function signOut(client: MatrixClient): Promise<string> {
   return warnings.join(" ");
 }
 
+export function purgeRevokedSession(store: string) {
+  void purgeSession(store).catch((error: unknown) =>
+    console.warn("Could not remove revoked session data", error),
+  );
+}
+
 async function waitFor(operation: Promise<void>, timeout: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

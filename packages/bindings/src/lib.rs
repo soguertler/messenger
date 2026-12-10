@@ -182,7 +182,17 @@ impl MatrixClient {
         })
     }
     pub async fn rooms(&self) -> Result<String, JsError> {
-        let notifications = room_activity::sync(&self.client).await.map_err(upstream)?;
+        use matrix_sdk::ruma::api::error::ErrorKind;
+        let notifications = match room_activity::sync(&self.client).await {
+            Ok(notifications) => notifications,
+            Err(error) => {
+                let kind = error.client_api_error_kind();
+                if matches!(kind, Some(ErrorKind::UnknownToken(data)) if !data.soft_logout) {
+                    return Ok(json!({"sessionRevoked": true}).to_string());
+                }
+                return Err(upstream(error));
+            }
+        };
         let rooms: serde_json::Value =
             serde_json::from_str(&self.cached_rooms().await?).map_err(upstream)?;
         Ok(serde_json::json!({ "rooms": rooms, "notifications": notifications }).to_string())

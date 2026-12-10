@@ -6,6 +6,7 @@ import {
   sessionChannel,
   widgetPermissionKey,
   type LegacyBrowserState,
+  type SessionChange,
 } from "./protocol";
 import type { Database } from "@sqlite.org/sqlite-wasm";
 
@@ -31,7 +32,7 @@ function insert(database: Database, account: string, key: string, value: unknown
   });
 }
 
-function notify(store: string | null) {
+function notify(store: SessionChange) {
   const channel = new BroadcastChannel(sessionChannel);
   channel.postMessage(store);
   channel.close();
@@ -113,7 +114,7 @@ function importBrowser(database: Database, browser: LegacyBrowserState) {
   }
 }
 
-export function endSession(store: string) {
+export function endSession(store: string, revoked = false) {
   return withDatabase((database) =>
     database.transaction(() => {
       insert(database, registry, "delete:" + store, true);
@@ -122,7 +123,7 @@ export function endSession(store: string) {
       return true;
     }),
   ).then((ended) => {
-    if (ended) notify(null);
+    if (ended) notify(revoked ? { revoked: store } : null);
   });
 }
 

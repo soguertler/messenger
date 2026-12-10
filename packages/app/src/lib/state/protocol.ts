@@ -111,6 +111,8 @@ export type LegacyBrowserState = {
   selection: Selection;
 };
 
+export type SessionChange = string | null | { revoked: string };
+
 export const sessionChannel = "messenger.session.changed";
 export const emojiRecentsKey = "emoji-recents";
 export const widgetPermissionKey = (room: string, widget: string) =>

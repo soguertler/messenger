@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   failure,
+  purgeRevokedSession,
   restore,
   signIn,
   signOut,
   type MatrixClient,
   type StartupStage,
 } from "@/lib/matrix";
-import { sessionChannel } from "@/lib/state/protocol";
+import { sessionChannel, type SessionChange } from "@/lib/state/protocol";
 import type { Credentials } from "@/lib/types";
 
 export type Session = {
@@ -60,8 +61,10 @@ export function useSession(): Session {
           if (active && request === generation) setStartupStage("ready");
         });
     }
-    channel.onmessage = ({ data }: MessageEvent<string | null>) => {
+    channel.onmessage = ({ data }: MessageEvent<SessionChange>) => {
+      const revoked = typeof data === "object" && data !== null ? data.revoked : undefined;
       if (
+        (revoked && currentClient.current && currentClient.current.store !== revoked) ||
         (pending.current && !recovering.current) ||
         (data !== null && data === currentClient.current?.store)
       )
@@ -72,7 +75,12 @@ export function useSession(): Session {
       controller?.abort();
       setClient(null);
       setRecovery(false);
-      if (data) load();
+      if (revoked) {
+        setError("Your Matrix session was revoked. Sign in again.");
+        purgeRevokedSession(revoked);
+        setStartupStage("ready");
+        setRestoring(false);
+      } else if (data) load();
       else {
         setStartupStage("ready");
         setRestoring(false);

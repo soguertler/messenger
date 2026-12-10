@@ -170,9 +170,18 @@ export class MatrixClient {
     return (await this.syncRoomChanges()).rooms;
   }
   async syncRoomChanges() {
-    return z
-      .object({ rooms, notifications: z.string().array() })
+    const response = z
+      .union([
+        z.object({ rooms, notifications: z.string().array() }),
+        z.object({ sessionRevoked: z.literal(true) }),
+      ])
       .parse(JSON.parse(await this.raw.rooms()));
+    if ("sessionRevoked" in response) {
+      throw Object.assign(new Error("Your Matrix session was revoked. Sign in again."), {
+        errcode: "M_UNKNOWN_TOKEN",
+      });
+    }
+    return response;
   }
   async cachedRooms(): Promise<Room[]> {
     return rooms.parse(JSON.parse(await this.raw.cached_rooms()));
