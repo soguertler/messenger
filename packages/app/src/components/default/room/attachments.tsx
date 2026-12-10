@@ -9,7 +9,7 @@ export function ChatDropTarget({
   attach,
 }: {
   children: ReactNode;
-  attach: (files: File[]) => void;
+  attach?: ((files: File[]) => void) | undefined;
 }) {
   const depth = useRef(0);
   const [dragging, setDragging] = useState(false);
@@ -23,13 +23,14 @@ export function ChatDropTarget({
       onDragEnter={(event) => {
         if (!filesOnly(event)) return;
         event.preventDefault();
+        if (!attach) return;
         depth.current += 1;
         setDragging(true);
       }}
       onDragOver={(event) => {
         if (!filesOnly(event)) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
+        event.dataTransfer.dropEffect = attach ? "copy" : "none";
       }}
       onDragLeave={() => {
         if (depth.current > 0) depth.current -= 1;
@@ -41,11 +42,11 @@ export function ChatDropTarget({
         depth.current = 0;
         setDragging(false);
         const files = Array.from(event.dataTransfer.files);
-        if (files.length) attach(files);
+        if (files.length) attach?.(files);
       }}
     >
       {children}
-      {dragging && (
+      {attach && dragging && (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-background/90 font-medium text-primary"

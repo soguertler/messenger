@@ -358,7 +358,18 @@ impl MatrixClient {
             }
             children.sort_by(|a, b| a.0.is_none().cmp(&b.0.is_none()).then_with(|| a.cmp(b)));
             let children: Vec<_> = children.into_iter().map(|(_, _, id)| id).collect();
+            use matrix_sdk::ruma::events::MessageLikeEventType;
+            let can_send_messages = if room.is_space() {
+                false
+            } else {
+                let levels = room.power_levels_or_default().await;
+                let user = room.own_user_id();
+                levels.user_can_send_message(user, MessageLikeEventType::RoomMessage)
+                    && (!room.encryption_state().is_encrypted()
+                        || levels.user_can_send_message(user, MessageLikeEventType::RoomEncrypted))
+            };
             rows.push(json!({
+                "canSendMessages": can_send_messages,
                 "replacementRoomId": room.successor_room().map(|replacement| replacement.room_id),
                 "isSpace": room.is_space(),
                 "isVideo": video_rooms::is_video(room),

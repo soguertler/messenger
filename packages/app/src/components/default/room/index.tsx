@@ -8,7 +8,7 @@ import { useRoomCall, type CallControls } from "@/hooks/use-room-call";
 import { CallStatus, type CallStatusProps } from "@/components/default/room/call/status";
 import { RoomLayout, type RoomLayoutProps } from "@/components/default/room/layout";
 import { RoomCall, type RoomCallProps } from "@/components/default/room/call";
-import { BugIcon, LoaderCircle, MessageSquare, SettingsIcon } from "lucide-react";
+import { BugIcon, LoaderCircle, MessageSquare, MessageSquareOff, SettingsIcon } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import { Settings, type SettingsProps } from "@/components/default/room/settings";
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from "react";
@@ -160,8 +160,13 @@ function ActiveRoom({
     ...history
   } = useRoomHistory(client, room.id, targetEvent);
 
+  const canSend = room.canSendMessages !== false;
+  useEffect(() => {
+    if (!canSend) setAttachments((current) => (current.length ? [] : current));
+  }, [canSend]);
+
   function send() {
-    if (!draft.trim()) return;
+    if (!canSend || !draft.trim()) return;
     sendMessage(draft, async () => {
       const emoji = new Map<string, PackItem>();
       if (/:[a-zA-Z0-9_-]{1,100}:/.test(draft)) {
@@ -235,7 +240,7 @@ function ActiveRoom({
       </EmojiRoomContext.Provider>
     </RoomProfilesContext.Provider>
   );
-  const composer = (
+  const composer = canSend ? (
     <MessageInput
       room={room}
       draft={draft}
@@ -247,6 +252,13 @@ function ActiveRoom({
       attachFiles={setAttachments}
       sendSticker={(item) => client.sendSticker(room.id, item.url, item.label, item.info ?? {})}
     />
+  ) : (
+    <footer className="shrink-0 border-t border-border px-3 py-2">
+      <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <MessageSquareOff aria-hidden className="size-4 shrink-0" />
+        You don’t have permission to post in this room.
+      </div>
+    </footer>
   );
   return (
     <Layout
@@ -323,7 +335,7 @@ function ActiveRoom({
                 id: chatId,
                 onClose: () => setChatOpen(false),
                 children: (
-                  <ChatDropTarget attach={setAttachments}>
+                  <ChatDropTarget attach={canSend ? setAttachments : undefined}>
                     {timeline}
                     {historyError && <div role="status">{historyError}</div>}
                     {composer}
@@ -362,7 +374,7 @@ function ActiveRoom({
               )}
               <ResizablePanel id="timeline" minSize={inCall ? "20%" : "0%"}>
                 <div className="flex h-full min-h-0 flex-col">
-                  <ChatDropTarget attach={setAttachments}>
+                  <ChatDropTarget attach={canSend ? setAttachments : undefined}>
                     {timeline}
                     {historyError && <div role="status">{historyError}</div>}
                   </ChatDropTarget>
@@ -372,7 +384,7 @@ function ActiveRoom({
             {composer}
           </>
         )}
-        {attachments.length > 0 && (
+        {canSend && attachments.length > 0 && (
           <AttachmentsDialog
             initialFiles={attachments}
             roomName={room.name}

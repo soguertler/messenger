@@ -9,6 +9,7 @@ export const roomSchema = z.looseObject({
   isVideo: z.boolean().optional(),
   callMembers: z.array(z.string()).optional(),
   isSpace: z.boolean().default(false),
+  canSendMessages: z.boolean().optional(),
   replacementRoomId: z.string().nullish(),
   memberDmIds: z.array(z.string()).default([]),
   children: z.array(z.string()).default([]),
