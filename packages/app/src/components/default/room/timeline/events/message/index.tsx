@@ -107,7 +107,12 @@ const MessageRow = memo(function MessageRow({
       {!outgoing && (showActions || Actions !== MessageActions) && (
         <Actions onReact={onReact} event={event} />
       )}
-      {media ? <Attachment event={event} /> : <Text content={event.content} />}
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          {media ? <Attachment event={event} /> : <Text content={event.content} />}
+        </div>
+        {readIndicator && <div className="h-0 shrink-0">{readIndicator}</div>}
+      </div>
       {outgoing?.state === "failed" && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-destructive">
           <span role="alert" title={outgoing.error}>
@@ -127,7 +132,6 @@ const MessageRow = memo(function MessageRow({
         </small>
       )}
       <ReactionsView reactions={reactions} onReact={onReact} />
-      {readIndicator}
       {reactionError && <p role="alert">{reactionError}</p>}
     </div>
   );

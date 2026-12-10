@@ -39,14 +39,23 @@ export function EventRow({
     };
   }
   const item = itemProps(first);
+  const content = (
+    <Renderer {...item} {...(consecutive && { consecutive: consecutive.map(itemProps) })} />
+  );
   return (
     <li
       data-event-id={first.event_id}
       data-search-target={first.type !== "m.room.message" && item.searchTarget ? "" : undefined}
       data-group-end={consecutive?.at(-1)?.event_id ?? first.event_id}
     >
-      <Renderer {...item} {...(consecutive && { consecutive: consecutive.map(itemProps) })} />
-      {first.type !== "m.room.message" && item.readIndicator}
+      {first.type !== "m.room.message" && item.readIndicator ? (
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">{content}</div>
+          <div className="h-0 shrink-0">{item.readIndicator}</div>
+        </div>
+      ) : (
+        content
+      )}
     </li>
   );
 }
