@@ -51,13 +51,13 @@ export function Composer({
   attachFiles,
   components: { EmojiPicker: Picker = EmojiPicker, StickerPicker: Stickers = StickerPicker } = {},
 }: ComposerProps) {
-  const { Button, Input } = useMessengerComponents();
+  const { Button, Textarea } = useMessengerComponents();
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
   const [stickerSending, setStickerSending] = useState(false);
   const [stickerError, setStickerError] = useState("");
   const filePicker = useRef<HTMLInputElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const nextCaret = useRef<number | undefined>(undefined);
   const [caret, setCaret] = useState<number>();
   const [active, setActive] = useState(0);
@@ -84,15 +84,15 @@ export function Composer({
     const offset = projection.offsets.findIndex((position) => position >= target);
     const index = offset < 0 ? projection.value.length : offset;
     element.setSelectionRange(index, index);
-    setScroll(element.scrollLeft);
+    setScroll(element.scrollTop);
   });
 
-  function rememberCaret(element: HTMLInputElement) {
+  function rememberCaret(element: HTMLTextAreaElement) {
     setCaret(projection.offsets[element.selectionStart ?? projection.value.length] ?? draft.length);
-    setScroll(element.scrollLeft);
+    setScroll(element.scrollTop);
   }
 
-  function copySelection(event: ClipboardEvent<HTMLInputElement>) {
+  function copySelection(event: ClipboardEvent<HTMLTextAreaElement>) {
     const { selectionStart, selectionEnd } = event.currentTarget;
     if (!hasImages || selectionStart === null || selectionEnd === null) return;
     if (selectionStart === selectionEnd) return;
@@ -107,7 +107,7 @@ export function Composer({
     }
   }
 
-  function pasteImages(event: ClipboardEvent<HTMLInputElement>) {
+  function pasteImages(event: ClipboardEvent<HTMLTextAreaElement>) {
     if (!attachFiles) return;
     const images = Array.from(event.clipboardData.files).filter((file) =>
       file.type.startsWith("image/"),
@@ -148,9 +148,9 @@ export function Composer({
 
   return (
     <footer className="shrink-0 border-t border-border p-3">
-      <form className="flex gap-2" onSubmit={handleSubmit}>
+      <form className="flex items-end gap-2" onSubmit={handleSubmit}>
         <div className="relative min-w-0 flex-1">
-          <Input
+          <Textarea
             ref={input}
             aria-label="Message"
             role="combobox"
@@ -161,16 +161,15 @@ export function Composer({
             placeholder={"Message " + room.name}
             value={projection.value}
             disabled={sending}
-            className={
-              hasImages ? "text-transparent caret-foreground selection:bg-primary/25" : undefined
-            }
+            rows={1}
+            className={`min-h-8 max-h-40 resize-none overflow-y-auto py-1 leading-6 [scrollbar-gutter:stable] ${hasImages ? "text-transparent caret-foreground selection:bg-primary/25" : ""}`}
             onFocus={(event) => {
               setFocused(true);
               rememberCaret(event.currentTarget);
             }}
             onBlur={() => setFocused(false)}
             onSelect={(event) => rememberCaret(event.currentTarget)}
-            onScroll={(event) => setScroll(event.currentTarget.scrollLeft)}
+            onScroll={(event) => setScroll(event.currentTarget.scrollTop)}
             onCopy={copySelection}
             onCut={copySelection}
             onPaste={pasteImages}
@@ -188,7 +187,14 @@ export function Composer({
               setDraft(edit.value);
             }}
             onKeyDown={(event) => {
-              if (!suggestions.length || event.nativeEvent.isComposing) return;
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key === "Enter" && event.shiftKey) return;
+              if (event.key === "Enter" && !suggestions.length) {
+                event.preventDefault();
+                if (draft.trim() && !sending) event.currentTarget.form?.requestSubmit();
+                return;
+              }
+              if (!suggestions.length) return;
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
                 setActive(
@@ -207,9 +213,12 @@ export function Composer({
           {hasImages && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-y-px inset-x-[11px] flex items-center overflow-hidden text-base md:text-sm"
+              className="pointer-events-none absolute inset-px overflow-hidden text-base leading-6 [scrollbar-gutter:stable] md:text-sm"
             >
-              <span className="whitespace-pre" style={{ transform: `translateX(-${scroll}px)` }}>
+              <div
+                className="wrap-break-word whitespace-pre-wrap px-2.5 py-1"
+                style={{ transform: `translateY(-${scroll}px)` }}
+              >
                 {projection.parts.map(({ text, emoji }, index) =>
                   emoji ? (
                     <span
@@ -228,7 +237,7 @@ export function Composer({
                     <span key={index}>{text}</span>
                   ),
                 )}
-              </span>
+              </div>
             </div>
           )}
           {suggestions.length > 0 && (
