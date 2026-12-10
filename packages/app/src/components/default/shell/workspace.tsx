@@ -1,3 +1,4 @@
+import type { RoomMenuActions } from "@/components/default/sidebar/room-menu";
 import { LoaderCircle } from "lucide-react";
 import { GlobalSearch, type GlobalSearchProps } from "@/components/default/shell/global-search";
 import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
@@ -48,6 +49,7 @@ export function Workspace({
     synced,
     error: roomError,
   } = useSyncExternalStore(client.subscribeRooms, client.getRooms, client.getRooms);
+  const [chatRequest, setChatRequest] = useState<{ room: string }>();
   const [searchJump, setSearchJump] = useState(0);
   const [localLocation, setLocalLocation] = useState<WorkspaceLocation>();
   const location = navigation?.location ?? localLocation ?? {};
@@ -66,11 +68,13 @@ export function Workspace({
     go({ space: parentOf(id), room: id });
   });
   function selectRoom(id: string) {
+    setChatRequest(undefined);
     go({ space: space?.id, room: id });
     const target = rooms.find((item) => item.id === id);
     if (target?.isVideo) joinCallRoom(target);
   }
   function selectSpace(id: string) {
+    setChatRequest(undefined);
     go({ space: id || undefined });
   }
   function openWhenJoined(id: string) {
@@ -125,7 +129,7 @@ export function Workspace({
     }
     if (!synced || (!navigation && !localLocation)) return;
     const roomId = selectedId || undefined;
-    const panel = roomId && roomId === location.room ? location.panel : undefined;
+    const panel = spaceHome || (roomId && roomId === location.room) ? location.panel : undefined;
     if (location.space !== space?.id || location.room !== roomId || panel !== location.panel)
       go(
         {
@@ -142,6 +146,7 @@ export function Workspace({
     go,
     synced,
     selectedId,
+    spaceHome,
     space,
     location,
     navigation,
@@ -168,6 +173,20 @@ export function Workspace({
     setCallRoom(target);
     joinCall();
   }
+  function roomLocation(target: MatrixRoom) {
+    if (target.isSpace) return { space: target.id };
+    return {
+      room: target.id,
+      space: space && rooms.some(({ id }) => id === target.id) ? space.id : parentOf(target.id),
+    };
+  }
+  const roomMenu: RoomMenuActions = {
+    openSettings: (target) => go({ ...roomLocation(target), panel: "settings" }),
+    openChat: (target) => {
+      setChatRequest({ room: target.id });
+      go(roomLocation(target));
+    },
+  };
   const error = sessionError || roomError;
   const syncStatus = !synced && (
     <div
@@ -199,7 +218,16 @@ export function Workspace({
             {!waitingForRooms && syncStatus}
           </>
         }
-        spaceNavigation={{ spaces, activeVideoSpaces, root, space, subspaces, selectSpace }}
+        spaceNavigation={{
+          spaces,
+          activeVideoSpaces,
+          root,
+          space,
+          subspaces,
+          selectSpace,
+          roomMenu,
+        }}
+        roomMenu={roomMenu}
         joinedSpaceIds={joinedRooms.filter((room) => room.isSpace).map((room) => room.id)}
         onSpaceAdded={openWhenJoined}
         footer={{
@@ -224,6 +252,8 @@ export function Workspace({
         <SpaceHomeView
           key={space.id}
           space={space}
+          settingsOpen={location.panel === "settings"}
+          onSettingsChange={(open) => go({ space: space.id, panel: open ? "settings" : undefined })}
           joined={joinedRooms}
           invitedIds={invites.map((invite) => invite.id)}
           onOpen={(id, isSpace) => (isSpace ? selectSpace(id) : selectRoom(id))}
@@ -247,6 +277,9 @@ export function Workspace({
           >
             <RoomView
               emptyMessage={space ? "No joined rooms in this space" : "No rooms outside spaces"}
+              chatRequest={
+                visible && chatRequest?.room === displayedRoom?.id ? chatRequest : undefined
+              }
               targetEvent={visible ? location.event : undefined}
               targetRevision={searchJump}
               onClearTarget={() => go({ ...location, event: undefined })}

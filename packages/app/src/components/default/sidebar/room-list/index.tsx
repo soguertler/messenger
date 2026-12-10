@@ -1,3 +1,4 @@
+import { SidebarRoomMenu, type RoomMenuActions } from "@/components/default/sidebar/room-menu";
 import { House } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import {
@@ -19,6 +20,7 @@ import {
 
 export interface RoomListProps {
   rooms: readonly Room[];
+  roomMenu?: RoomMenuActions | undefined;
   invites?: readonly RoomInvite[];
   spaceNavigation?: SpaceNavigation | undefined;
   components?: {
@@ -33,6 +35,7 @@ export interface RoomListProps {
 
 export function RoomList({
   rooms,
+  roomMenu,
   invites = [],
   spaceNavigation,
   selectedId,
@@ -71,18 +74,20 @@ export function RoomList({
         </h2>
         {space && spaceNavigation && (
           <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              data-space-home
-              title="Space home"
-              aria-label="Space home"
-              aria-pressed={!selectedId}
-              onClick={() => spaceNavigation.selectSpace(space.id)}
-            >
-              <House />
-            </Button>
+            <SidebarRoomMenu room={space} actions={roomMenu}>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                data-space-home
+                title="Space home"
+                aria-label="Space home"
+                aria-pressed={!selectedId}
+                onClick={() => spaceNavigation.selectSpace(space.id)}
+              >
+                <House />
+              </Button>
+            </SidebarRoomMenu>
           </div>
         )}
       </div>
@@ -116,12 +121,13 @@ export function RoomList({
               )}
             </div>
             {group.rooms.map((room) => (
-              <Entry
-                key={room.id}
-                room={room}
-                selected={room.id === selectedId}
-                onSelect={() => group.select(room.id)}
-              />
+              <SidebarRoomMenu key={room.id} room={room} actions={roomMenu}>
+                <Entry
+                  room={room}
+                  selected={room.id === selectedId}
+                  onSelect={() => group.select(room.id)}
+                />
+              </SidebarRoomMenu>
             ))}
           </div>
         ))}

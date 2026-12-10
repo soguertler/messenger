@@ -31,6 +31,7 @@ export interface RoomProps {
   room: MatrixRoom | undefined;
   error?: string;
   emptyMessage?: string;
+  chatRequest?: object | undefined;
   targetEvent?: string | undefined;
   targetRevision?: number | undefined;
   onClearTarget?: () => void;
@@ -86,6 +87,7 @@ function ActiveRoom({
   call: { controls, ...call },
   error,
   settingsOpen: controlledSettings,
+  chatRequest,
   targetEvent,
   targetRevision,
   onClearTarget,
@@ -106,8 +108,8 @@ function ActiveRoom({
   const callHeight = useRef("40%");
   const [chatOpen, setChatOpen] = useState(false);
   useEffect(() => {
-    if (room.isVideo && targetEvent) setChatOpen(true);
-  }, [room.isVideo, targetEvent, targetRevision]);
+    if (room.isVideo && (targetEvent || chatRequest)) setChatOpen(true);
+  }, [room.isVideo, targetEvent, targetRevision, chatRequest]);
   const chatId = useId();
   const inCall = call.state.phase !== "idle";
   const [debugEvents, setDebugEvents] = useState(false);

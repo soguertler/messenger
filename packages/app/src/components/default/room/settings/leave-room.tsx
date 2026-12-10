@@ -7,12 +7,14 @@ import { useMessengerSession } from "@/session-context";
 
 export interface LeaveRoomProps {
   room: Room;
+  onCancel?: () => void;
+  onLeft?: () => void;
 }
 
-export function LeaveRoom({ room }: LeaveRoomProps) {
+export function LeaveRoom({ room, onCancel, onLeft }: LeaveRoomProps) {
   const { client } = useMessengerSession();
   const { Button } = useMessengerComponents();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(!!onCancel);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   async function leave() {
@@ -21,6 +23,7 @@ export function LeaveRoom({ room }: LeaveRoomProps) {
     setError("");
     try {
       await client.leaveRoom(room.id);
+      onLeft?.();
     } catch (cause) {
       setPending(false);
       setError(failure(cause));
@@ -45,6 +48,7 @@ export function LeaveRoom({ room }: LeaveRoomProps) {
           variant="outline"
           disabled={pending}
           onClick={() => {
+            onCancel?.();
             setConfirming(false);
             setError("");
           }}

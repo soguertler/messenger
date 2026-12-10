@@ -17,6 +17,8 @@ import { useMessengerSession } from "@/session-context";
 
 export interface SpaceHomeProps {
   space: Room;
+  settingsOpen?: boolean;
+  onSettingsChange?: (open: boolean) => void;
   joined: readonly Room[];
   invitedIds: readonly string[];
   onOpen: (id: string, isSpace: boolean) => void;
@@ -35,6 +37,8 @@ type Entry = Hierarchy["rooms"][number] & { joined?: Room };
 
 export function SpaceHome({
   space,
+  settingsOpen: controlledSettings,
+  onSettingsChange,
   joined,
   invitedIds,
   onOpen,
@@ -50,7 +54,12 @@ export function SpaceHome({
   const { client } = useMessengerSession();
   const { Button, Input, RoomIcon } = useMessengerComponents();
   const { settings } = useRoomSettings(client, space.id);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [localSettings, setLocalSettings] = useState(false);
+  const settingsOpen = controlledSettings ?? localSettings;
+  function setSettingsOpen(open: boolean) {
+    if (controlledSettings === undefined) setLocalSettings(open);
+    onSettingsChange?.(open);
+  }
   const [request, setRequest] = useState<{ from?: string }>({});
   const [page, setPage] = useState<Hierarchy>();
   const [query, setQuery] = useState("");

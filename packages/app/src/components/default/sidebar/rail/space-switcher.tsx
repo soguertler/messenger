@@ -1,9 +1,11 @@
+import { SidebarRoomMenu, type RoomMenuActions } from "@/components/default/sidebar/room-menu";
 import { House, Volume2 } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
 import type { Room } from "@/lib/types";
 
 export interface SpaceNavigation {
   spaces: Room[];
+  roomMenu?: RoomMenuActions | undefined;
   activeVideoSpaces?: ReadonlySet<string>;
   root: Room | undefined;
   space: Room | undefined;
@@ -12,10 +14,11 @@ export interface SpaceNavigation {
 }
 export interface SpaceSwitcherProps extends Pick<
   SpaceNavigation,
-  "spaces" | "activeVideoSpaces" | "space" | "root" | "selectSpace"
+  "roomMenu" | "spaces" | "activeVideoSpaces" | "space" | "root" | "selectSpace"
 > {}
 export function SpaceSwitcher({
   spaces,
+  roomMenu,
   activeVideoSpaces,
   space,
   root,
@@ -39,27 +42,28 @@ export function SpaceSwitcher({
       </Button>
       {spaces.length > 0 && <div aria-hidden className="w-6 border-t" />}
       {spaces.map((item) => (
-        <Button
-          key={item.id}
-          size="icon-lg"
-          variant="ghost"
-          aria-label={item.name}
-          aria-description={activeVideoSpaces?.has(item.id) ? "Video room active" : undefined}
-          title={activeVideoSpaces?.has(item.id) ? `${item.name} · Video room active` : item.name}
-          aria-pressed={item.id === root?.id}
-          className="relative justify-center [&_[data-slot=avatar]]:size-9 aria-pressed:ring-1 aria-pressed:ring-border"
-          onClick={() => selectSpace(item.id)}
-        >
-          <RoomIcon room={item} />
-          {activeVideoSpaces?.has(item.id) && (
-            <span
-              aria-hidden
-              className="absolute end-0 top-0 grid size-4 place-items-center rounded-full bg-green-700 text-white ring-2 ring-background"
-            >
-              <Volume2 className="size-2.5" />
-            </span>
-          )}
-        </Button>
+        <SidebarRoomMenu key={item.id} room={item} actions={roomMenu}>
+          <Button
+            size="icon-lg"
+            variant="ghost"
+            aria-label={item.name}
+            aria-description={activeVideoSpaces?.has(item.id) ? "Video room active" : undefined}
+            title={activeVideoSpaces?.has(item.id) ? `${item.name} · Video room active` : item.name}
+            aria-pressed={item.id === root?.id}
+            className="relative justify-center [&_[data-slot=avatar]]:size-9 aria-pressed:ring-1 aria-pressed:ring-border"
+            onClick={() => selectSpace(item.id)}
+          >
+            <RoomIcon room={item} />
+            {activeVideoSpaces?.has(item.id) && (
+              <span
+                aria-hidden
+                className="absolute end-0 top-0 grid size-4 place-items-center rounded-full bg-green-700 text-white ring-2 ring-background"
+              >
+                <Volume2 className="size-2.5" />
+              </span>
+            )}
+          </Button>
+        </SidebarRoomMenu>
       ))}
     </nav>
   );
