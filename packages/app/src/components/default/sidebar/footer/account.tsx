@@ -25,11 +25,10 @@ export function AccountBar({ call }: AccountBarProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const { state } = call;
-  const connected = state.phase === "connected";
-  const muted = connected && state.muted;
-  const deafened = call.output === 0;
+  const muted = call.microphoneMuted ?? (state.phase === "connected" && state.muted);
+  const deafened = call.deafened ?? call.output === 0;
   const micLabel = muted ? "Unmute microphone" : "Mute microphone";
-  const outputLabel = deafened ? "Unmute call output" : "Mute call output";
+  const outputLabel = deafened ? "Undeafen" : "Deafen";
   const name = profile?.name || client.userId;
   const status = presence ? presenceLabels[presence] : "Status unavailable";
 
@@ -91,33 +90,30 @@ export function AccountBar({ call }: AccountBarProps) {
         <span className="truncate text-sm leading-tight font-semibold">{name}</span>
         <span className="truncate text-xs text-muted-foreground">{status}</span>
       </span>
-      {connected && (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            title={micLabel}
-            aria-label={micLabel}
-            aria-pressed={muted}
-            onClick={call.toggleMute}
-          >
-            {muted ? <MicOff className="text-destructive" /> : <Mic />}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            title={outputLabel}
-            aria-label={outputLabel}
-            aria-pressed={deafened}
-            className={deafened ? "text-destructive" : ""}
-            onClick={call.toggleCallOutput}
-          >
-            {deafened ? <HeadphoneOff /> : <Headphones />}
-          </Button>
-        </>
-      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        title={micLabel}
+        aria-label={micLabel}
+        aria-pressed={muted}
+        disabled={deafened}
+        onClick={call.toggleMute}
+      >
+        {muted ? <MicOff className="text-destructive" /> : <Mic />}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        title={outputLabel}
+        aria-label={outputLabel}
+        aria-pressed={deafened}
+        className={deafened ? "text-destructive" : ""}
+        onClick={call.toggleDeafen ?? call.toggleCallOutput}
+      >
+        {deafened ? <HeadphoneOff /> : <Headphones />}
+      </Button>
       <Dialog>
         <DialogTrigger
           render={

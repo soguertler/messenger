@@ -39,6 +39,8 @@ interface CallSessionOptions {
   connectionStats?: (sample: CallConnectionSample) => void;
   audioContext: AudioContext | undefined;
   noiseSuppression: boolean;
+  microphoneMuted: () => boolean;
+  callOutput: () => number;
   members: (members: string[]) => void;
   ready: (encrypted: boolean, controls: CallSessionControls) => void;
   fail: (error: unknown) => void;
@@ -53,6 +55,8 @@ export async function runCall({
   connectionStats,
   audioContext,
   noiseSuppression,
+  microphoneMuted,
+  callOutput,
   members,
   ready,
   fail,
@@ -101,6 +105,7 @@ export async function runCall({
   let statusTimer: ReturnType<typeof setInterval> | undefined;
   let roster = new Map<string, string>();
   const voice = createVoiceOutput((identity) => roster.get(identity));
+  voice.setOutput(callOutput());
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<void>((resolve) => {
     onAbort = () => {
@@ -122,6 +127,7 @@ export async function runCall({
     }, 250);
     worker = encrypted ? new E2EEWorker() : undefined;
     const board = audioContext && createSoundboard(client, signal, audioContext);
+    board?.setOutput(callOutput());
     const transport: Media = new MatrixRtcCall({
       call,
       livekit: {
@@ -215,8 +221,14 @@ export async function runCall({
     if (!mic) throw new Error("Microphone unavailable");
     const { track, setNoiseSuppression } = mic;
     const publisher = transport.ownRoom.localParticipant;
+    const localTrack = new livekit.LocalAudioTrack(track, undefined, true, audioContext);
+    if (microphoneMuted()) await localTrack.mute();
+    voice.setOutput(callOutput());
+    board?.setOutput(callOutput());
+    // LiveKit's LocalAudioTrack subtype widens processor under exactOptionalPropertyTypes.
+    const publishable = localTrack as unknown as Parameters<typeof publisher.publishTrack>[0];
     await measureCallPhase("publish-microphone", () =>
-      publisher.publishTrack(track, { source: livekit.Track.Source.Microphone }),
+      publisher.publishTrack(publishable, { source: livekit.Track.Source.Microphone }),
     );
     signal.throwIfAborted();
     const local = transport.ownRoom.localParticipant;

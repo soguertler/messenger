@@ -35,6 +35,9 @@ export interface CallControls {
   pendingVideo: VideoSource | undefined;
   toggleCall: () => void;
   toggleMute: () => void;
+  microphoneMuted?: boolean;
+  deafened?: boolean;
+  toggleDeafen?: () => void;
   soundboardVolume?: number;
   setSoundboardVolume?: (volume: number) => void;
   participantAudio?: ParticipantAudioControls;
@@ -46,6 +49,9 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   const audioContext = useRef<AudioContext>(undefined);
   const [members, setMembers] = useState<string[]>([]);
   const [output, setOutput] = useState(1);
+  const outputLevel = useRef(1);
+  const [audioFlags, setAudioFlags] = useState({ muted: false, deafened: false });
+  const desiredAudio = useRef(audioFlags);
   const [soundboardVolume, setSoundboardVolume] = useState(1);
   const audibleVolume = useRef(1);
   const cueVolume = useRef(1);
@@ -55,7 +61,7 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
   const [mutedSoundboards, setMutedSoundboards] = useState<ReadonlySet<string>>(() => new Set());
   const audio = useRef<HTMLDivElement>(null);
   const controls = useRef<CallSessionControls | null>(null);
-  const changingMute = useRef(false);
+  const microphoneUpdates = useRef(Promise.resolve());
   const [noiseSuppression, setNoiseSuppression] = useState(true);
   const noiseSuppressionEnabled = useRef(true);
   const [tiles, setTiles] = useState<CallTile[]>([]);
@@ -67,7 +73,7 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     const element = audio.current;
     if (!requested || !element) return;
     const context = audioContext.current;
-    cueVolume.current = 1;
+    cueVolume.current = desiredAudio.current.deafened ? 0 : outputLevel.current;
     let connected = false;
     let previousMembers: Set<string> | undefined;
     const memberNames = new Map<string, string | undefined>();
@@ -131,12 +137,17 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
           },
           audioContext: context,
           noiseSuppression: noiseSuppressionEnabled.current,
+          microphoneMuted: () => desiredAudio.current.muted || desiredAudio.current.deafened,
+          callOutput: () => cueVolume.current,
           ready(encrypted, sessionControls) {
             if (signal.aborted) return;
             if (!connected) playCallTone(context, "join", cueVolume.current);
             connected = true;
             controls.current = sessionControls;
-            setState({ phase: "connected", encrypted, muted: false });
+            const { muted, deafened } = desiredAudio.current;
+            setState({ phase: "connected", encrypted, muted: muted || deafened });
+            sessionControls.setOutput(cueVolume.current);
+            applyMicrophoneMute(sessionControls);
           },
         });
       })
@@ -151,12 +162,14 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
       }
       controls.current = null;
       changing.current = false;
-      changingMute.current = false;
+      microphoneUpdates.current = Promise.resolve();
     };
   }, [client, roomId, requested]);
   function resetCall() {
     setMembers([]);
-    setOutput(1);
+    outputLevel.current = 1;
+    cueVolume.current = desiredAudio.current.deafened ? 0 : 1;
+    setOutput(cueVolume.current);
     setSoundboardVolume(1);
     audibleVolume.current = 1;
     setSoundVolumes({});
@@ -187,21 +200,38 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     setState({ phase: "idle" });
     setRequested(false);
   }
-  async function toggleMute() {
-    const session = controls.current;
-    if (state.phase !== "connected" || !session || changingMute.current) return;
-    const muted = !state.muted;
-    changingMute.current = true;
-    try {
-      await session.setMicrophoneMuted(muted);
-      if (controls.current === session)
-        setState((current) => (current.phase === "connected" ? { ...current, muted } : current));
-    } catch (error) {
-      if (controls.current === session) console.error("Could not change microphone mute", error);
-    } finally {
-      if (controls.current === session) changingMute.current = false;
-    }
+  function applyMicrophoneMute(session: CallSessionControls) {
+    microphoneUpdates.current = microphoneUpdates.current.then(async () => {
+      if (controls.current !== session) return;
+      const { muted, deafened } = desiredAudio.current;
+      try {
+        await session.setMicrophoneMuted(muted || deafened);
+      } catch (error) {
+        if (controls.current === session) console.error("Could not change microphone mute", error);
+      }
+    });
   }
+
+  function updateAudioFlags(next: typeof audioFlags) {
+    desiredAudio.current = next;
+    setAudioFlags(next);
+    setState((current) =>
+      current.phase === "connected" ? { ...current, muted: next.muted || next.deafened } : current,
+    );
+    if (controls.current) applyMicrophoneMute(controls.current);
+  }
+
+  function toggleMute() {
+    const current = desiredAudio.current;
+    if (!current.deafened) updateAudioFlags({ ...current, muted: !current.muted });
+  }
+
+  function toggleDeafen() {
+    const current = desiredAudio.current;
+    updateAudioFlags({ ...current, deafened: !current.deafened });
+    setCallOutput(outputLevel.current);
+  }
+
   async function toggleVideo(source: VideoSource) {
     const session = controls.current;
     if (!session || changing.current) return;
@@ -222,10 +252,12 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     }
   }
   function setCallOutput(value: number) {
-    cueVolume.current = value;
+    outputLevel.current = value;
     if (value > 0) audibleVolume.current = value;
-    controls.current?.setOutput(value);
-    setOutput(value);
+    const effectiveOutput = desiredAudio.current.deafened ? 0 : value;
+    cueVolume.current = effectiveOutput;
+    controls.current?.setOutput(effectiveOutput);
+    setOutput(effectiveOutput);
   }
   function setMemberMuted(userId: string, muted: boolean) {
     controls.current?.setMemberMuted(userId, muted);
@@ -272,7 +304,7 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
       await controls.current?.playSound(sound);
     },
     setCallOutput,
-    toggleCallOutput: () => setCallOutput(output === 0 ? audibleVolume.current : 0),
+    toggleCallOutput: () => setCallOutput(outputLevel.current === 0 ? audibleVolume.current : 0),
     setSoundVolume(userId: string, value: number) {
       controls.current?.setSoundVolume(userId, value);
       setSoundVolumes((previous) => ({ ...previous, [userId]: value }));
@@ -281,6 +313,9 @@ export function useRoomCall(client: MatrixClient, roomId: string) {
     pendingVideo,
     toggleCall,
     toggleMute,
+    microphoneMuted: audioFlags.muted || audioFlags.deafened,
+    deafened: audioFlags.deafened,
+    toggleDeafen,
     noiseSuppression: {
       enabled: noiseSuppression,
       toggle() {

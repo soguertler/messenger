@@ -32,7 +32,7 @@ const server = await createServer({
           return `
         export async function runCall({ ready, participants, signal }) {
           participants([{ id: "local", local: true, screen: false, speaking: false, name: "You" }]);
-          ready(false, {});
+          ready(false, { setOutput() {}, async setMicrophoneMuted() {} });
           await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
         }
       `;
@@ -56,6 +56,7 @@ const server = await createServer({
           store: "test",
           userId: "@alice:test",
           subscribeRooms: () => () => {},
+          subscribeNotifications: () => () => {},
           getRooms: () => snapshot,
           async *timelineUpdates() {},
           roomWidgets: async () => ({ widgets: [widget], canEdit: false }),

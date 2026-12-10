@@ -41,6 +41,7 @@ export function CallStatus({
   tiles,
   toggleCall,
   toggleMute,
+  deafened,
   toggleVideo,
   pendingVideo,
   participantAudio,
@@ -121,7 +122,7 @@ export function CallStatus({
               size="icon"
               title={muteLabel}
               aria-label={muteLabel}
-              disabled={!connected}
+              disabled={!connected || deafened}
               onClick={toggleMute}
             >
               {connected && state.muted ? <MicOff className="text-destructive" /> : <Mic />}
