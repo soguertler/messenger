@@ -165,6 +165,11 @@ try {
   const [quieter, unchanged] = await levels();
   assert.ok(Math.abs(quieter / alice - selected) < 0.03);
   assert.ok(Math.abs(unchanged / bob - 1) < 0.03);
+  await volume.press("End");
+  assert.equal(await volume.inputValue(), "100");
+  assert.ok(Math.abs((await levels())[0] / alice - 1) < 0.03);
+  await volume.press("Home");
+  await volume.press("PageUp");
 
   const soundboard = page.getByRole("menuitemcheckbox", { name: "Mute soundboard" });
   await page.evaluate(() => window.playSoundboard("Alice"));
