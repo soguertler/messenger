@@ -76,7 +76,7 @@ export function SpaceSwitcher({
                 aria-hidden
                 className="absolute end-0 top-0 grid size-4 place-items-center rounded-full bg-green-700 text-white ring-2 ring-background"
               >
-                <Volume2 className="size-2.5" />
+                <Volume2 className="size-3" />
               </span>
             )}
           </Button>
