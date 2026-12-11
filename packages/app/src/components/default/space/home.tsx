@@ -103,13 +103,16 @@ export function SpaceHome({
 
   const entries = new Map<string, Entry>();
   const joinedById = new Map(joined.map((room) => [room.id, room]));
+  const directChildren = new Set(space.children);
+  directChildren.delete(space.id);
   for (const room of page?.rooms ?? []) {
+    if (!directChildren.has(room.room_id)) continue;
     const membership = joinedById.get(room.room_id);
     entries.set(room.room_id, { ...room, ...(membership && { joined: membership }) });
   }
-  for (const id of space.children) {
+  for (const id of directChildren) {
     const room = joinedById.get(id);
-    if (room && id !== space.id && !entries.has(id))
+    if (room && !entries.has(id))
       entries.set(id, { room_id: id, name: room.name, num_joined_members: 0, joined: room });
   }
   const visible = [...entries.values()].filter((room) =>
