@@ -323,6 +323,13 @@ impl MatrixClient {
             }
         }
         for room in &joined {
+            let direct_targets: Vec<_> = room
+                .direct_targets()
+                .iter()
+                .filter_map(|target| target.as_user_id())
+                .filter(|user| *user != room.own_user_id())
+                .map(ToString::to_string)
+                .collect();
             let mut children = Vec::new();
             let mut member_dms = std::collections::BTreeSet::new();
             if room.is_space() {
@@ -383,6 +390,7 @@ impl MatrixClient {
                 "isDirect": room.is_direct().await.map_err(upstream)?,
                 "children": children,
                 "memberDmIds": member_dms,
+                "directTargets": direct_targets,
                 "id": room.room_id(),
                 "name": room.display_name().await.map_err(upstream)?.to_string(),
                 "avatarUrl": room_icon_url(room).await,

@@ -13,6 +13,7 @@ export const roomSchema = z.looseObject({
   hasUnread: z.boolean().optional(),
   unreadMentions: z.number().int().nonnegative().optional(),
   replacementRoomId: z.string().nullish(),
+  directTargets: z.array(z.string()).optional(),
   memberDmIds: z.array(z.string()).default([]),
   children: z.array(z.string()).default([]),
   avatarUrl: z.string().nullable().optional(),

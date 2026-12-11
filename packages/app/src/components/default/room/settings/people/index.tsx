@@ -1,8 +1,9 @@
 import { useMessengerSession } from "@/session-context";
+import { InvitePeople } from "@/components/default/room/settings/people/invite";
 import { SearchIcon, UserRoundPlus } from "lucide-react";
 import { MemberRow, type MemberRowProps } from "@/components/default/room/settings/people/member";
 import { UserSearch, type UserSearchProps } from "@/components/shared/user-search";
-import { useState, useEffect, type ComponentType, type SubmitEvent } from "react";
+import { useState, useEffect, type ComponentType } from "react";
 import type { RoomMember } from "@messenger/bindings/client";
 import { useMessengerComponents } from "@/globals";
 import { failure } from "@/lib/matrix";
@@ -24,9 +25,6 @@ export function PeopleSettings({
   const [members, setMembers] = useState<RoomMember[]>();
   const [query, setQuery] = useState("");
   const [inviting, setInviting] = useState(false);
-  const [invite, setInvite] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -45,24 +43,6 @@ export function PeopleSettings({
       active = false;
     };
   }, [room.id, client, attempt]);
-  const canInvite = /^@[^:\s]+:\S+$/.test(invite.trim());
-  async function sendInvite(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (busy || !canInvite) return;
-    setBusy(true);
-    setStatus("");
-    try {
-      await client.inviteMember(room.id, invite.trim());
-      setStatus("Invitation sent");
-      setInvite("");
-      setInviting(false);
-      setAttempt((n) => n + 1);
-    } catch (e) {
-      setStatus(failure(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   const search = query.trim().toLowerCase();
   const filtered = members?.filter(
     (m) => m.id.toLowerCase().includes(search) || m.name.toLowerCase().includes(search),
@@ -86,20 +66,14 @@ export function PeopleSettings({
           </Button>
         )}
       </div>
-      {settings.canInvite && inviting && (
-        <form onSubmit={sendInvite} className="grid gap-2">
-          <Search
-            value={invite}
-            onChange={setInvite}
-            onSelect={(user) => setInvite(user.user_id)}
-            disabled={busy}
-          />
-          <Button type="submit" className="justify-self-end" disabled={busy || !canInvite}>
-            Invite
-          </Button>
-        </form>
+      {settings.canInvite && inviting && members && (
+        <InvitePeople
+          roomId={room.id}
+          members={members}
+          Search={Search}
+          onInvited={() => setAttempt((n) => n + 1)}
+        />
       )}
-      {status && <p role="status">{status}</p>}
       <label className="relative">
         <SearchIcon
           aria-hidden

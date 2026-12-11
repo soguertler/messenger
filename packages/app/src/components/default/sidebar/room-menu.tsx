@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Link, LogOut, MessageSquare, Settings, Star } from "lucide-react";
+import { Link, LogOut, MessageSquare, Settings, Star, UserRoundPlus } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@messenger/shadcn/ui";
 import { LeaveRoom } from "@/components/default/room/settings/leave-room";
+import { InvitePeopleDialog } from "@/components/default/room/settings/people/invite";
 import { isFavourite } from "@/lib/workspace-rooms";
 import { failure } from "@/lib/matrix";
 import type { Room } from "@/lib/types";
@@ -30,6 +31,7 @@ export function SidebarRoomMenu({
   actions?: RoomMenuActions | undefined;
   children: ReactNode;
 }) {
+  const [inviting, setInviting] = useState(false);
   const [favouriteError, setFavouriteError] = useState("");
   const saving = useRef(false);
   const favourite = isFavourite(room);
@@ -78,7 +80,12 @@ export function SidebarRoomMenu({
               {favourite ? "Remove from favourites" : "Add to favourites"}
             </ContextMenuItem>
           )}
-          {actions.setFavourite && <ContextMenuSeparator />}
+          {!room.isDirect && (
+            <ContextMenuItem onClick={() => setInviting(true)}>
+              <UserRoundPlus aria-hidden /> Invite people
+            </ContextMenuItem>
+          )}
+          {(actions.setFavourite || !room.isDirect) && <ContextMenuSeparator />}
           <ContextMenuItem onClick={() => actions.openSettings(room)}>
             <Settings aria-hidden /> Settings
           </ContextMenuItem>
@@ -91,6 +98,9 @@ export function SidebarRoomMenu({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+      <Dialog open={inviting} onOpenChange={setInviting}>
+        {inviting && <InvitePeopleDialog room={room} />}
+      </Dialog>
       <Dialog open={leaving} onOpenChange={setLeaving}>
         <DialogContent>
           <DialogTitle>{leaveLabel}</DialogTitle>
