@@ -77,7 +77,7 @@ export function Workspace({
   });
   function selectRoom(id: string) {
     setChatRequest(undefined);
-    go({ space: space?.id, room: id });
+    go({ space: space?.id ?? parentOf(id), room: id });
     const target = rooms.find((item) => item.id === id);
     if (target?.isVideo) joinCallRoom(target);
   }
@@ -189,6 +189,8 @@ export function Workspace({
     };
   }
   const roomMenu: RoomMenuActions = {
+    setFavourite: (target, value) =>
+      client.setRoomPriority(target.id, value ? "favourite" : "normal"),
     openSettings: (target) => go({ ...roomLocation(target), panel: "settings" }),
     openChat: (target) => {
       setChatRequest({ room: target.id });

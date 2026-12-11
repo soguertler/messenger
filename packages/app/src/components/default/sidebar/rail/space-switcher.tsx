@@ -1,3 +1,4 @@
+import { isFavourite } from "@/lib/workspace-rooms";
 import {
   UnreadMarker,
   unreadDescription,
@@ -32,6 +33,7 @@ export function SpaceSwitcher({
   selectSpace,
 }: SpaceSwitcherProps) {
   const { Button, RoomIcon } = useMessengerComponents();
+  const selected = space && spaces.some(({ id }) => id === space.id) ? space : root;
   return (
     <nav
       aria-label="Spaces"
@@ -56,6 +58,7 @@ export function SpaceSwitcher({
             aria-label={item.name}
             aria-description={
               [
+                isFavourite(item) ? "Favourite" : undefined,
                 activeVideoSpaces?.has(item.id) ? "Video room active" : undefined,
                 unreadDescription(unreadSpaces?.get(item.id) ?? {}),
               ]
@@ -63,7 +66,7 @@ export function SpaceSwitcher({
                 .join(". ") || undefined
             }
             title={activeVideoSpaces?.has(item.id) ? `${item.name} · Video room active` : item.name}
-            aria-pressed={item.id === root?.id}
+            aria-pressed={item.id === selected?.id}
             className="relative justify-center [&_[data-slot=avatar]]:size-9 aria-pressed:ring-1 aria-pressed:ring-border"
             onClick={() => selectSpace(item.id)}
           >

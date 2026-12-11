@@ -2,6 +2,10 @@ import type { Room } from "@/lib/types";
 
 const roomNames = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
+export function isFavourite(room: Room) {
+  return !!room.tags?.["m.favourite"];
+}
+
 function tagPosition(room: Room) {
   const favourite = room.tags?.["m.favourite"];
   const lowPriority = room.tags?.["m.lowpriority"];
@@ -129,7 +133,7 @@ export function workspaceRooms(joinedRooms: readonly Room[], spaceId: string) {
         .filter(
           (room) =>
             !room.isSpace &&
-            !childIds.has(room.id) &&
+            (!childIds.has(room.id) || isFavourite(room)) &&
             latestJoinedId(room.id) === room.id,
         )
         .sort(compareRooms);
@@ -139,7 +143,7 @@ export function workspaceRooms(joinedRooms: readonly Room[], spaceId: string) {
   }
   return {
     rooms,
-    spaces: roots,
+    spaces: [...spaces.filter(isFavourite), ...roots.filter((space) => !isFavourite(space))],
     activeVideoSpaces,
     unreadSpaces,
     root: path.get(spaceId),

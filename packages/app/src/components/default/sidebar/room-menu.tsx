@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Link, LogOut, MessageSquare, Settings } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { Link, LogOut, MessageSquare, Settings, Star } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -11,12 +11,14 @@ import {
   DialogTitle,
 } from "@messenger/shadcn/ui";
 import { LeaveRoom } from "@/components/default/room/settings/leave-room";
+import { isFavourite } from "@/lib/workspace-rooms";
 import { failure } from "@/lib/matrix";
 import type { Room } from "@/lib/types";
 
 export interface RoomMenuActions {
   openSettings: (room: Room) => void;
   openChat: (room: Room) => void;
+  setFavourite?: (room: Room, value: boolean) => Promise<void>;
 }
 
 export function SidebarRoomMenu({
@@ -28,10 +30,26 @@ export function SidebarRoomMenu({
   actions?: RoomMenuActions | undefined;
   children: ReactNode;
 }) {
+  const [favouriteError, setFavouriteError] = useState("");
+  const saving = useRef(false);
+  const favourite = isFavourite(room);
   const [leaving, setLeaving] = useState(false);
   const [copyError, setCopyError] = useState("");
   if (!actions) return children;
   const leaveLabel = room.isSpace ? "Leave space" : "Leave room";
+  async function toggleFavourite() {
+    if (!actions?.setFavourite || saving.current) return;
+    saving.current = true;
+    setFavouriteError("");
+    try {
+      await actions.setFavourite(room, !favourite);
+    } catch (error) {
+      setFavouriteError(failure(error));
+    } finally {
+      saving.current = false;
+    }
+  }
+
   async function copyUri() {
     setCopyError("");
     try {
@@ -54,6 +72,13 @@ export function SidebarRoomMenu({
               <ContextMenuSeparator />
             </>
           )}
+          {actions.setFavourite && (
+            <ContextMenuItem onClick={() => void toggleFavourite()}>
+              <Star aria-hidden className={favourite ? "fill-current" : undefined} />
+              {favourite ? "Remove from favourites" : "Add to favourites"}
+            </ContextMenuItem>
+          )}
+          {actions.setFavourite && <ContextMenuSeparator />}
           <ContextMenuItem onClick={() => actions.openSettings(room)}>
             <Settings aria-hidden /> Settings
           </ContextMenuItem>
@@ -76,6 +101,11 @@ export function SidebarRoomMenu({
           />
         </DialogContent>
       </Dialog>
+      {favouriteError && (
+        <p role="status" className="text-xs text-destructive">
+          {favouriteError}
+        </p>
+      )}
       {copyError && (
         <p role="status" className="text-xs text-destructive">
           Couldn’t copy URI. {copyError}

@@ -1,3 +1,4 @@
+import { isFavourite } from "@/lib/workspace-rooms";
 import { SidebarRoomMenu, type RoomMenuActions } from "@/components/default/sidebar/room-menu";
 import { House } from "lucide-react";
 import { useMessengerComponents } from "@/globals";
@@ -50,19 +51,34 @@ export function RoomList({
   const { Button } = useMessengerComponents();
   const space = spaceNavigation?.space;
   const heading = space?.name ?? "Home";
+  const regularRooms = rooms.filter((room) => !isFavourite(room));
+  const favourites = [...rooms, ...(spaceNavigation?.subspaces ?? [])].filter(isFavourite);
   const groups = [
-    { title: "People", rooms: rooms.filter((room) => room.isDirect), select },
+    ...(favourites.length
+      ? [
+          {
+            title: "Favourites",
+            rooms: favourites,
+            select: (id: string) => {
+              if (spaceNavigation?.subspaces.some((room) => room.id === id))
+                spaceNavigation.selectSpace(id);
+              else select(id);
+            },
+          },
+        ]
+      : []),
+    { title: "People", rooms: regularRooms.filter((room) => room.isDirect), select },
     {
       title: space ? "Rooms" : "Groups",
-      rooms: rooms.filter((room) => !room.isDirect && !room.isVideo),
+      rooms: regularRooms.filter((room) => !room.isDirect && !room.isVideo),
       select,
     },
-    { title: "Video rooms", rooms: rooms.filter((room) => room.isVideo), select },
+    { title: "Video rooms", rooms: regularRooms.filter((room) => room.isVideo), select },
   ];
   if (space && spaceNavigation) {
     groups.push({
       title: "Spaces",
-      rooms: spaceNavigation.subspaces,
+      rooms: spaceNavigation.subspaces.filter((room) => !isFavourite(room)),
       select: spaceNavigation.selectSpace,
     });
   }
@@ -112,7 +128,7 @@ export function RoomList({
               <h2 className="text-sm font-semibold whitespace-nowrap text-muted-foreground">
                 {group.title}
               </h2>
-              {!space && (
+              {!space && group.title !== "Favourites" && (
                 <Create
                   direct={group.title === "People"}
                   video={group.title === "Video rooms"}
