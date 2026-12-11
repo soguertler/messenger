@@ -1,3 +1,4 @@
+import { UserMenu } from "@/components/shared/user-menu";
 import type { ComponentType } from "react";
 import { MatrixLink, matrixPattern, type TextLinkProps } from "@/components/shared/text/links";
 import type { MatrixMarkdownExtension } from "@/components/shared/text";
@@ -10,7 +11,13 @@ export interface UserLinkProps extends TextLinkProps {
 const findUserLinks = matrixPattern(String.raw`@[a-z0-9._=+/-]+`, "u|user");
 
 export function UserLink(props: UserLinkProps) {
-  return <MatrixLink {...props} />;
+  return (
+    <UserMenu userId={props.target.id}>
+      <span>
+        <MatrixLink {...props} />
+      </span>
+    </UserMenu>
+  );
 }
 
 export function registerUserLink(User: ComponentType<UserLinkProps>): MatrixMarkdownExtension {

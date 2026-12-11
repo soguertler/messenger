@@ -1,3 +1,4 @@
+import { UserMenu } from "@/components/shared/user-menu";
 import { useContext, useEffect, useState, type ComponentType } from "react";
 
 import { useMessengerComponents } from "@/globals";
@@ -40,9 +41,11 @@ export function Sender({
   const globals = useMessengerComponents();
   const UserAvatar = components.UserAvatar ?? globals.UserAvatar;
   return (
-    <span title={userId} className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold">
-      <UserAvatar userId={userId} name={profile.name} src={profile.avatar} compact={avatarOnly} />
-      {!avatarOnly && <bdi>{profile.name}</bdi>}
-    </span>
+    <UserMenu userId={userId}>
+      <span title={userId} className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold">
+        <UserAvatar userId={userId} name={profile.name} src={profile.avatar} compact={avatarOnly} />
+        {!avatarOnly && <bdi>{profile.name}</bdi>}
+      </span>
+    </UserMenu>
   );
 }

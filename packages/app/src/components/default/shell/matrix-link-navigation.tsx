@@ -5,6 +5,7 @@ import { useMessengerSession } from "@/session-context";
 import type { MatrixLinkTarget, MatrixRoomTarget } from "@/lib/matrix-link";
 import { failure } from "@/lib/matrix";
 import { UserLinkProfile } from "@/components/default/shell/user-link-profile";
+import { DirectMessageContext } from "@/components/shared/user-menu";
 import { MatrixLinkContext } from "@/components/shared/text/links";
 
 type RoomLinkDialog = {
@@ -12,6 +13,7 @@ type RoomLinkDialog = {
   target?: MatrixRoomTarget;
   joining?: boolean;
   error?: string;
+  direct?: boolean;
 };
 
 export function MatrixLinkNavigation({
@@ -81,6 +83,23 @@ export function MatrixLinkNavigation({
     );
   }
 
+  function openDirectMessage(id: string) {
+    const sequence = ++request.current;
+    setUserId(undefined);
+    setDialog({ label: id, direct: true });
+    void client.startDirectMessage(id).then(
+      (roomId) => {
+        if (sequence !== request.current) return;
+        setDialog(undefined);
+        onOpen(roomId);
+      },
+      (error: unknown) => {
+        if (sequence === request.current)
+          setDialog({ label: id, direct: true, error: failure(error) });
+      },
+    );
+  }
+
   function openLink(target: MatrixLinkTarget) {
     if (target.kind === "room") {
       setUserId(undefined);
@@ -93,10 +112,18 @@ export function MatrixLinkNavigation({
 
   return (
     <MatrixLinkContext.Provider value={openLink}>
-      {children}
+      <DirectMessageContext.Provider value={{ ownUserId: client.userId, open: openDirectMessage }}>
+        {children}
+      </DirectMessageContext.Provider>
       <Dialog open={!!dialog} onOpenChange={(open) => !open && close()}>
         <DialogContent>
-          <DialogTitle>{dialog?.target ? "Join Matrix room" : "Open Matrix room"}</DialogTitle>
+          <DialogTitle>
+            {dialog?.direct
+              ? "Open direct message"
+              : dialog?.target
+                ? "Join Matrix room"
+                : "Open Matrix room"}
+          </DialogTitle>
           <DialogDescription className="wrap-anywhere">{dialog?.label}</DialogDescription>
           {dialog?.error && (
             <p role="alert" className="text-sm break-words text-destructive">
@@ -110,7 +137,7 @@ export function MatrixLinkNavigation({
           ) : (
             !dialog?.error && (
               <p role="status" className="text-sm">
-                Looking up room…
+                {dialog?.direct ? "Opening chat…" : "Looking up room…"}
               </p>
             )
           )}

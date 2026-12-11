@@ -8,8 +8,9 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@messenger/shadcn/ui";
-import { AudioLines, Volume2 } from "lucide-react";
-import type { ReactElement, RefObject } from "react";
+import { AudioLines, MessageSquare, Volume2 } from "lucide-react";
+import { useContext, type ReactElement, type RefObject } from "react";
+import { DirectMessageContext } from "@/components/shared/user-menu";
 import type { ParticipantAudioControls } from "@/hooks/use-room-call";
 
 export function ParticipantAudioMenu({
@@ -25,6 +26,7 @@ export function ParticipantAudioMenu({
   portalContainer: RefObject<HTMLElement | null> | undefined;
   children: ReactElement;
 }) {
+  const directMessage = useContext(DirectMessageContext);
   const volume = Math.round((audio.voiceVolumes[userId] ?? 1) * 100);
   return (
     <ContextMenu>
@@ -91,6 +93,14 @@ export function ParticipantAudioMenu({
           <AudioLines />
           Mute soundboard
         </ContextMenuCheckboxItem>
+        {directMessage && directMessage.ownUserId !== userId && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onClick={() => directMessage.open(userId)}>
+              <MessageSquare aria-hidden /> Open direct message
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );
