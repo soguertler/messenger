@@ -368,8 +368,12 @@ impl MatrixClient {
                     && (!room.encryption_state().is_encrypted()
                         || levels.user_can_send_message(user, MessageLikeEventType::RoomEncrypted))
             };
+            let unread = room.unread_notification_counts();
             rows.push(json!({
                 "canSendMessages": can_send_messages,
+                "hasUnread": room.num_unread_messages() > 0
+                    || room.num_unread_notifications() > 0 || unread.notification_count > 0,
+                "unreadMentions": room.num_unread_mentions().max(unread.highlight_count),
                 "replacementRoomId": room.successor_room().map(|replacement| replacement.room_id),
                 "isSpace": room.is_space(),
                 "isVideo": video_rooms::is_video(room),

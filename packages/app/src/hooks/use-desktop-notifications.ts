@@ -8,7 +8,12 @@ export function useDesktopNotifications(selectedRoom: string, openRoom: (id: str
   const { client } = useMessengerSession();
   const isReading = useEffectEvent(
     (id: string) =>
-      selectedRoom === id && document.visibilityState === "visible" && document.hasFocus(),
+      selectedRoom === id &&
+      document.visibilityState === "visible" &&
+      document.hasFocus() &&
+      [...document.querySelectorAll<HTMLElement>("[data-live-timeline]")].some(
+        (timeline) => timeline.clientHeight > 0 && timeline.scrollTop > -4,
+      ),
   );
   const open = useEffectEvent((id: string) => openRoom(id));
 
@@ -25,13 +30,12 @@ export function useDesktopNotifications(selectedRoom: string, openRoom: (id: str
           for (const id of rooms) {
             const room = joinedRooms.find((entry) => entry.id === id);
             if (!room || isReading(id)) continue;
-            const previous = visible.get(id);
+            visible.get(id)?.close();
             const notice = new Notification(room.name || "Messenger", {
               body: "New message",
               tag: JSON.stringify(["messenger", client.userId, id]),
             });
             visible.set(id, notice);
-            previous?.close();
             notice.onclose = () => {
               if (visible.get(id) === notice) visible.delete(id);
             };

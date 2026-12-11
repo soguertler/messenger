@@ -1,3 +1,8 @@
+import {
+  UnreadMarker,
+  unreadDescription,
+  type UnreadState,
+} from "@/components/default/sidebar/unread-marker";
 import { Volume2 } from "lucide-react";
 import type { ComponentType } from "react";
 import type { RoomIconProps } from "@/components/shared/room-icon";
@@ -38,6 +43,7 @@ function CallAvatar({ roomId, userId }: { roomId: string; userId: string }) {
 
 export interface RoomListEntryProps extends RoomIconProps {
   selected: boolean;
+  unread?: UnreadState | undefined;
   onSelect: () => void;
   components?: { CallPreview?: ComponentType<CallPreviewProps> };
 }
@@ -45,16 +51,21 @@ export interface RoomListEntryProps extends RoomIconProps {
 export function RoomListEntry({
   room,
   selected,
+  unread = room,
   onSelect,
   components: { CallPreview: Preview = CallPreview } = {},
 }: RoomListEntryProps) {
   const { Button, RoomIcon } = useMessengerComponents();
+  const unreadLabel = unreadDescription(unread);
   return (
     <Button
       variant="ghost"
       className="h-10 gap-2.5 px-2.5 text-[0.9375rem] aria-pressed:font-semibold"
       aria-pressed={selected}
-      aria-description={room.isVideo ? "Video room" : undefined}
+      aria-description={
+        [room.isVideo ? "Video room" : undefined, unreadLabel].filter(Boolean).join(". ") ||
+        undefined
+      }
       onClick={onSelect}
     >
       <span className="relative inline-flex shrink-0 [&_[data-slot=avatar]]:size-7">
@@ -70,6 +81,11 @@ export function RoomListEntry({
       </span>
       <span className="truncate">{room.name}</span>
       {room.isVideo && <Preview roomId={room.id} members={room.callMembers ?? []} />}
+      {unreadLabel && (
+        <span className="ms-auto flex shrink-0">
+          <UnreadMarker {...unread} />
+        </span>
+      )}
     </Button>
   );
 }

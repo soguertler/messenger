@@ -160,7 +160,7 @@ async function start(client: MatrixClient, server: string, activate = false) {
         changed = true;
       }
       changed ||= !snapshot.synced || Boolean(snapshot.error);
-      const notify = snapshot.synced && notifications.length > 0;
+      const notify = notifications.length > 0;
       snapshot = { joinedRooms, invites, synced: true, error: "" };
       if (notify) {
         publish();

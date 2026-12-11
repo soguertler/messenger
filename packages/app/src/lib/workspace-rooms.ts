@@ -67,6 +67,26 @@ export function workspaceRooms(joinedRooms: readonly Room[], spaceId: string) {
       activeRooms.push(parent);
     }
   }
+  const unreadSpaces = new Map<string, { hasUnread: boolean; unreadMentions: number }>();
+  for (const room of joinedRooms) {
+    const mentions = room.unreadMentions ?? 0;
+    if (room.isSpace || (!room.hasUnread && !mentions) || latestJoinedId(room.id) !== room.id)
+      continue;
+    const visited = new Set<string>([room.id]);
+    const queue = [room.id];
+    for (const child of queue) {
+      for (const parent of parentsByChild.get(child) ?? []) {
+        if (visited.has(parent)) continue;
+        visited.add(parent);
+        queue.push(parent);
+        const previous = unreadSpaces.get(parent);
+        unreadSpaces.set(parent, {
+          hasUnread: true,
+          unreadMentions: (previous?.unreadMentions ?? 0) + mentions,
+        });
+      }
+    }
+  }
   const roots = spaces.filter((space) => !nestedIds.has(space.id));
   const path = new Map<string, Room>();
   const queue = [...roots];
@@ -107,7 +127,10 @@ export function workspaceRooms(joinedRooms: readonly Room[], spaceId: string) {
       ]
     : joinedRooms
         .filter(
-          (room) => !room.isSpace && !childIds.has(room.id) && latestJoinedId(room.id) === room.id,
+          (room) =>
+            !room.isSpace &&
+            !childIds.has(room.id) &&
+            latestJoinedId(room.id) === room.id,
         )
         .sort(compareRooms);
   function resolveSelection(id: string) {
@@ -118,6 +141,7 @@ export function workspaceRooms(joinedRooms: readonly Room[], spaceId: string) {
     rooms,
     spaces: roots,
     activeVideoSpaces,
+    unreadSpaces,
     root: path.get(spaceId),
     space,
     subspaces,

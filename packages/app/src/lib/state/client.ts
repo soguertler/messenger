@@ -38,6 +38,7 @@ class WorkerConnection {
   >();
   private readonly listeners = new Set<() => void>();
   private rooms = emptyRooms;
+  private readonly pendingNotifications = new Set<string>();
   private readonly notificationListeners = new Set<(rooms: string[]) => void>();
 
   constructor() {
@@ -48,6 +49,12 @@ class WorkerConnection {
         return;
       }
       if ("notifications" in data) {
+        if (!this.notificationListeners.size) {
+          for (const id of data.notifications) {
+            if (this.pendingNotifications.size >= 100) break;
+            this.pendingNotifications.add(id);
+          }
+        }
         for (const listener of this.notificationListeners) listener(data.notifications);
         return;
       }
@@ -81,6 +88,11 @@ class WorkerConnection {
 
   subscribeNotifications = (listener: (rooms: string[]) => void) => {
     this.notificationListeners.add(listener);
+    if (this.pendingNotifications.size) {
+      const queued = [...this.pendingNotifications];
+      this.pendingNotifications.clear();
+      listener(queued);
+    }
     return () => this.notificationListeners.delete(listener);
   };
 

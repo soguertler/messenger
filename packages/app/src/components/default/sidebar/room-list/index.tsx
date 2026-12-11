@@ -124,6 +124,7 @@ export function RoomList({
               <SidebarRoomMenu key={room.id} room={room} actions={roomMenu}>
                 <Entry
                   room={room}
+                  unread={room.isSpace ? spaceNavigation?.unreadSpaces?.get(room.id) : room}
                   selected={room.id === selectedId}
                   onSelect={() => group.select(room.id)}
                 />

@@ -243,7 +243,12 @@ export function Timeline(props: TimelineProps) {
       : undefined;
   const today = new Date();
   return (
-    <div className="timeline relative" ref={viewport} onScroll={onScroll}>
+    <div
+      className="timeline relative"
+      data-live-timeline={props.readEventId ? "" : undefined}
+      ref={viewport}
+      onScroll={onScroll}
+    >
       <div className="timeline-content">
         <div ref={top} aria-hidden="true" className="h-px" />
         {olderError && (

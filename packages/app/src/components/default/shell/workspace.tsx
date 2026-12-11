@@ -58,8 +58,16 @@ export function Workspace({
   const parentOf = (id: string) =>
     joinedRooms.find((room) => room.isSpace && room.children.includes(id))?.id;
   const spaceId = location.space ?? (location.room && parentOf(location.room)) ?? "";
-  const { rooms, spaces, activeVideoSpaces, root, space, subspaces, resolveSelection } =
-    workspaceRooms(joinedRooms, spaceId);
+  const {
+    rooms,
+    spaces,
+    activeVideoSpaces,
+    unreadSpaces,
+    root,
+    space,
+    subspaces,
+    resolveSelection,
+  } = workspaceRooms(joinedRooms, spaceId);
   const spaceHome = !!space && !location.room;
   const selectedId = spaceHome ? "" : resolveSelection(location.room ?? "");
   useDesktopNotifications(selectedId, (id) => {
@@ -221,6 +229,7 @@ export function Workspace({
         spaceNavigation={{
           spaces,
           activeVideoSpaces,
+          unreadSpaces,
           root,
           space,
           subspaces,

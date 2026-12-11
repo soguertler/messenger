@@ -10,6 +10,8 @@ export const roomSchema = z.looseObject({
   callMembers: z.array(z.string()).optional(),
   isSpace: z.boolean().default(false),
   canSendMessages: z.boolean().optional(),
+  hasUnread: z.boolean().optional(),
+  unreadMentions: z.number().int().nonnegative().optional(),
   replacementRoomId: z.string().nullish(),
   memberDmIds: z.array(z.string()).default([]),
   children: z.array(z.string()).default([]),
