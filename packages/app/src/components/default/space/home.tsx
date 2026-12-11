@@ -65,13 +65,13 @@ export function SpaceHome({
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState("");
-  const [directoryError, setDirectoryError] = useState("");
+  const [directoryFailed, setDirectoryFailed] = useState(false);
   const [joinError, setJoinError] = useState("");
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setDirectoryError("");
+    setDirectoryFailed(false);
     void client
       .spaceHierarchy(space.id, request.from)
       .then((result) => {
@@ -89,7 +89,9 @@ export function SpaceHome({
         }));
       })
       .catch((error) => {
-        if (active) setDirectoryError(failure(error));
+        if (!active) return;
+        console.warn("Could not load the space directory", error);
+        setDirectoryFailed(true);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -175,12 +177,12 @@ export function SpaceHome({
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
-          {directoryError && (
+          {directoryFailed && (
             <div
               role="alert"
               className="flex flex-wrap items-center gap-2 text-sm text-destructive"
             >
-              {directoryError}
+              Couldn’t load the full room list. Try again in a moment.
               <Button
                 type="button"
                 size="sm"
@@ -271,14 +273,14 @@ export function SpaceHome({
               Loading rooms…
             </p>
           )}
-          {!loading && !directoryError && !visible.length && (
+          {!loading && !directoryFailed && !visible.length && (
             <p className="text-sm text-muted-foreground">
               {query.trim()
                 ? "No rooms match your search."
                 : "No rooms are available in this space yet."}
             </p>
           )}
-          {page?.next && !directoryError && (
+          {page?.next && !directoryFailed && (
             <Button
               type="button"
               variant="outline"
